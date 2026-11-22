@@ -3077,7 +3077,7 @@ source-aware annotations to make VM execution easier to inspect.
 The disassembler output format includes:
 
 - opcode column (long form in `full`, aliases like `ldc`, `ldv`, `jmp`, `ret` in `compact`)
-- stack-effect column (`+1`, `-1`, `0`, or blank when context-dependent)
+- net stack-effect column (`+1`, `-1`, `0`), including computed effects for calls and primitive invocations
 - explicit operand labels (`const[N]`/`c[N]`, `sym[N]`/`s[N]`, jump labels like `target=L0007`)
 - jump direction hints with delta (`forward +N`, `backward -N`, `self`)
 - primitive display as `<PrimitiveName>/<arity>`
@@ -3134,13 +3134,13 @@ muted, while opcodes, operands, symbol names, and primitive targets remain the v
 === closure  f(x)  (4 instructions) ===
   Columns: PC  OPCODE  FX  DETAILS
   Mode: full (set by (disasm proc 'compact|'full|'auto))
-  Stack effect: +N = push N values, -N = pop N values, 0 = no change
+  Net stack effect: +N = net push N values, -N = net pop N values, 0 = no change
   PC    OP               FX   DETAILS
   ----  ----------------  ---  -------
     ;;  (+ x 1)
   0000  load-var           +1  sym[0] = x
   0001  load-const         +1  const[0] = 1
-  0002  prim                   prim=Add_Prim/2
+  0002  prim               -1  prim=Add_Prim/2
   0003  return              0
 ```
 

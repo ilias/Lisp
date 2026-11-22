@@ -168,6 +168,48 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void DisassemblyReportsNetStackEffects()
+    {
+        var host = CreateHost();
+        host.Eval("(define (disasm-stack-effects f x) (define y 1) (set! y (+ y 1)) (+ (f x) y))");
+        host.Eval("(define (disasm-tail-effects f x) (f x))");
+        host.Eval("(define (disasm-prim-list-effects xs) (+ ,@xs))");
+        host.Eval("(define (disasm-call-list-effects f xs) (+ 1 (f ,@xs)))");
+        host.Eval("(define (disasm-tail-list-effects f xs) (f ,@xs))");
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+
+        try
+        {
+            Console.SetOut(output);
+            host.Eval("(disasm disasm-stack-effects 'full)");
+            host.Eval("(disasm disasm-tail-effects 'full)");
+            host.Eval("(disasm disasm-prim-list-effects 'full)");
+            host.Eval("(disasm disasm-call-list-effects 'full)");
+            host.Eval("(disasm disasm-tail-list-effects 'full)");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var instructions = output.ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(fields => fields.Length >= 3 && int.TryParse(fields[0], out _))
+            .ToArray();
+
+        Assert.Equal("0", instructions.Single(fields => fields[1] == "define-var")[2]);
+        Assert.Equal("0", instructions.Single(fields => fields[1] == "store-var")[2]);
+        Assert.Contains(instructions, fields => fields[1] == "prim" && fields[2] == "-1");
+        Assert.Contains(instructions, fields => fields[1] == "call" && fields[2] == "-1");
+        Assert.Contains(instructions, fields => fields[1] == "tail-call" && fields[2] == "-1");
+        Assert.Contains(instructions, fields => fields[1] == "prim-list" && fields[2] == "0");
+        Assert.Contains(instructions, fields => fields[1] == "call-list" && fields[2] == "-1");
+        Assert.Contains(instructions, fields => fields[1] == "tail-call-list" && fields[2] == "-1");
+    }
+
+    [Fact]
     public void ParsesInclusiveIntegerRangeListLiterals()
     {
         var host = CreateHost();

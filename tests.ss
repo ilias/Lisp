@@ -1807,10 +1807,18 @@
 (check "range single"        '(5)          (range 5 5))
 (check "range empty"         '()           (range 5 4))
 (check "range 0 0"           '(0)          (range 0 0))
+(check "range negative bounds" '(-3 -2 -1 0 1) (range -3 1))
+(check "range across int boundary" '(2147483647 2147483648 2147483649)
+                                    (range 2147483647 2147483649))
 (check "range-step positive"  '(1 4 7 10)   (range-step 1 10 3))
 (check "range-step negative"  '(10 7 4 1)   (range-step 10 1 -3))
 (check "range-step overshoot" '()          (range-step 10 1 2))
+(check "range-step positive stops before overshoot" '(1 5 9) (range-step 1 10 4))
+(check "range-step negative stops before overshoot" '(10 6 2) (range-step 10 1 -4))
+(check "range-step positive direction mismatch" '() (range-step 5 1 1))
+(check "range-step negative direction mismatch" '() (range-step 1 5 -1))
 (check "range-step single"    '(5)         (range-step 5 5 -1))
+(check "range-step positive single" '(5)    (range-step 5 5 1))
 (check "range-step zero error" 'caught     (try (range-step 1 10 0) 'caught))
 (check "range list literal"   '(1 2 3 4 5 6 7 8 9 10) [1..10])
 (check "range list negative"  '(-3 -2 -1 0 1) [-3..1])
@@ -2023,13 +2031,23 @@
 (check "round-trip pi"               #t  (round-trips? (* 4 (atan 1.0))))
 (check "round-trip 1e15"             #t  (round-trips? (expt 10.0 15)))
 (check "round-trip 3.14"             #t  (round-trips? 3.14))
+(check "round-trip smallest subnormal" #t
+  (round-trips? (get 'System.Double 'Epsilon)))
+(check "round-trip largest finite" #t
+  (round-trips? (get 'System.Double 'MaxValue)))
+(check "round-trip negative zero sign" #t
+  (call-static 'System.Double 'IsNegative
+    (string->number (number->string -0.0))))
 ; Whole-number doubles contain a decimal point (inexact marker)
 (check "3.0 has decimal point"       #t  (string-contains (number->string 3.0) "."))
 (check "100.0 has decimal point"     #t  (string-contains (number->string 100.0) "."))
 ; Special float literals
 (check "+inf.0 string"               "+inf.0"  (number->string (/ 1.0 0.0)))
 (check "-inf.0 string"               "-inf.0"  (number->string (/ -1.0 0.0)))
+(check "+inf.0 round-trip"           #t  (infinite? (string->number (number->string +inf.0))))
+(check "-inf.0 round-trip"           #t  (infinite? (string->number (number->string -inf.0))))
 (check "+nan.0 is nan"               #t        (nan? (string->number "+nan.0")))
+(check "+nan.0 round-trip"           #t  (nan? (string->number (number->string +nan.0))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 99. Hash tables
@@ -3617,6 +3635,22 @@
            (p-adic 10)
            s)))
 
+; ── Bounded arithmetic invariants ────────────────────────────────────────────
+(check "bounded rational exact identities" #t
+  (and
+    (every (lambda (n)
+             (every (lambda (d) (exact? (/ n d)))
+                    (range 1 8)))
+           (range -8 8))
+    (every (lambda (n)
+             (every (lambda (d) (= (* (/ n d) d) n))
+                    (range 1 8)))
+           (range -8 8))
+    (every (lambda (n)
+             (every (lambda (d) (= (+ (/ n d) (- (/ n d))) 0))
+                    (range 1 8)))
+           (range -8 8))))
+
 ; ── Higher-order functions ────────────────────────────────────────────────────
 (check "map sqr rats"
        (list 1/4 1/9 1/16)
@@ -4187,6 +4221,17 @@
 (check "n->s b8 pos"       "377"          (number->string 255 8))
 (check "n->s b8 neg"       "-377"         (number->string -255 8))
 
+;; radix boundaries and base 36 alphabet
+(check "n->s b36 z"          "z"           (number->string 35 36))
+(check "n->s b36 negative"   "-z"          (number->string -35 36))
+(check "n->s b36 multiple digits" "zz"     (number->string 1295 36))
+(check "n->s radix below range" 'caught
+  (try (number->string 10 1) 'caught))
+(check "n->s radix above range" 'caught
+  (try (number->string 10 37) 'caught))
+(check "n->s inexact radix" 'caught
+  (try (number->string 10 2.0) 'caught))
+
 ;; BigInteger round-trip
 (let ((big 1267650600228229401496703205376))   ; 2^100
   (check "n->s big b2 prefix"  "1"
@@ -4230,6 +4275,15 @@
 ;; base 8
 (check "s->n r8"           255            (string->number "377" 8))
 (check "s->n r8 neg"       -255           (string->number "-377" 8))
+
+;; radix boundaries and base 36 alphabet
+(check "s->n r36 lower"     35             (string->number "z" 36))
+(check "s->n r36 upper"     35             (string->number "Z" 36))
+(check "s->n r36 neg"      -35             (string->number "-z" 36))
+(check "s->n radix zero"    #f             (string->number "10" 0))
+(check "s->n radix one"     #f             (string->number "10" 1))
+(check "s->n radix above range" #f         (string->number "10" 37))
+(check "s->n inexact radix" #f             (string->number "10" 2.0))
 
 ;; round-trip
 (let ((n 12345))
@@ -4626,14 +4680,29 @@
 
 (section! "introspection command primitives")
 
-(check "doc primitive callable" #t
-  (try (begin (doc 'map) #t) #f))
+(define (capture-console-output thunk)
+  (let ((original (get 'System.Console 'Out))
+        (writer (new 'System.IO.StringWriter)))
+    (dynamic-wind
+      (lambda () (call-static 'System.Console 'SetOut writer))
+      thunk
+      (lambda () (call-static 'System.Console 'SetOut original)))
+    (call writer 'ToString)))
 
-(check "apropos primitive callable" #t
-  (try (begin (apropos "map") #t) #f))
+(check "doc prints primitive documentation" #t
+  (string-contains
+    (capture-console-output (lambda () (doc 'number?)))
+    "(number? x)"))
 
-(check "disasm primitive callable" #t
-  (try (begin (disasm (PROCEDURE? 'map)) #t) #f))
+(check "apropos prints matching primitive" #t
+  (string-contains
+    (capture-console-output (lambda () (apropos "number?")))
+    "(number? x)"))
+
+(check "disasm identifies procedure" #t
+  (string-contains
+    (capture-console-output (lambda () (disasm (PROCEDURE? 'map))))
+    "map"))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 166. env-set! / env-ref round-trip

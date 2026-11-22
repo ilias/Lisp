@@ -830,19 +830,29 @@ public static class Vm
         return $"{dir} {signed}";
     }
 
-    private static string GetStackEffect(OpCode op, int operand = 0) => op switch
+    private static string GetStackEffect(Instruction instruction)
     {
-        OpCode.LOAD_CONST => "+1",
-        OpCode.LOAD_VAR => "+1",
-        OpCode.STORE_VAR => "-1",
-        OpCode.DEFINE_VAR => "-1",
-        OpCode.POP => "-1",
-        OpCode.JUMP => " 0",
-        OpCode.JUMP_IF_FALSE => "-1",
-        OpCode.RETURN => " 0",
-        OpCode.MAKE_CLOSURE => "+1",
-        _ => "  ",
-    };
+        int? effect = instruction.Op switch
+        {
+            OpCode.LOAD_CONST or OpCode.LOAD_VAR or OpCode.MAKE_CLOSURE
+                or OpCode.DEFINE_LIBRARY or OpCode.INTERP => 1,
+            OpCode.STORE_VAR or OpCode.DEFINE_VAR or OpCode.JUMP or OpCode.RETURN
+                or OpCode.EVAL or OpCode.PRIM_LIST => 0,
+            OpCode.POP or OpCode.JUMP_IF_FALSE => -1,
+            OpCode.CALL or OpCode.TAIL_CALL => -instruction.Operand,
+            OpCode.CALL_LIST or OpCode.TAIL_CALL_LIST => -1,
+            OpCode.PRIM => 1 - Instruction.UnpackPrimOperand(instruction.Operand).Argc,
+            _ => null,
+        };
+
+        return effect switch
+        {
+            > 0 => $"+{effect}",
+            0 => "0",
+            < 0 => effect.Value.ToString(),
+            _ => "  ",
+        };
+    }
 
     private static string FormatConstantValue(object? value)
     {
@@ -909,8 +919,8 @@ public static class Vm
             ]);
             ConsoleOutput.WriteLineSegments(
             [
-                new(indent + "  Stack effect", ConsoleColor.DarkYellow),
-                new(": +N = push N values, -N = pop N values, 0 = no change", ConsoleColor.DarkGray),
+                new(indent + "  Net stack effect", ConsoleColor.DarkYellow),
+                new(": +N = net push N values, -N = net pop N values, 0 = no change", ConsoleColor.DarkGray),
             ]);
             if (compact)
             {
@@ -967,7 +977,7 @@ public static class Vm
                 new("  ", ConsoleColor.DarkGray),
                 new(compact ? GetOpcodeAlias(instr.Op) : GetOpcodeDescription(instr.Op), ConsoleColor.Cyan),
                 new("  ", ConsoleColor.DarkGray),
-                new(GetStackEffect(instr.Op).PadLeft(3), ConsoleColor.DarkYellow),
+                new(GetStackEffect(instr).PadLeft(3), ConsoleColor.DarkYellow),
                 new("  ", ConsoleColor.DarkGray),
             ];
             switch (instr.Op)
