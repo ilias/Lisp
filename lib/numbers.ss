@@ -51,10 +51,11 @@
 ;; (even? x) -- #t if x is divisible by 2.
 (define (even? x)       (= (remainder x 2) 0))
 
-;; (exact? x) -- #t if x is an exact integer (Int32 or BigInteger).
+;; (exact? x) -- #t if x is an exact integer or rational.
 (define (exact? x)      (let ((t (call x 'GetType)))
                           (or (eqv? t (get-type "System.Int32"))
-                              (eqv? t (get-type "System.Numerics.BigInteger")))))
+                              (eqv? t (get-type "System.Numerics.BigInteger"))
+                              (eqv? t (get-type "Lisp.Rational")))))
 (define (exp a)         (call-static 'System.Math 'Exp (todouble a)))
 
 ;; (expt a b) -- a raised to the power b.  Also aliased as (** a b).
@@ -136,11 +137,13 @@
 ;; (negative? a) -- #t if a < 0.
 (define (negative? a)   (< a 0))
 
-;; (number? n) -- #t if n is any numeric type (Int32, Double, or BigInteger).
+;; (number? n) -- #t if n is any supported numeric type.
 (define (number? n)     (let ((t (call n 'GetType)))
                           (or (eqv? t (get-type "System.Int32"))
                               (eqv? t (get-type "System.Double"))
-                              (eqv? t (get-type "System.Numerics.BigInteger")))))
+                              (eqv? t (get-type "System.Numerics.BigInteger"))
+                              (eqv? t (get-type "Lisp.Rational"))
+                              (eqv? t (get-type "System.Numerics.Complex")))))
 (define (odd? x)        (if (even? x) #f #t))
 
 ;; PI -- the mathematical constant π (3.14159...).
@@ -155,8 +158,10 @@
 ;; (quotient x y) -- integer division truncating toward zero.
 ;; Example: (quotient 13 4) ==> 3
 (define (quotient x y)  (CALLNATIVE 'IDivObj x y))
-;; (real? n) -- alias for number? (all numbers in this implementation are real).
-(define (real? n)       (number? n))
+;; (real? n) -- #t for real-valued numbers, including complex values with zero imaginary part.
+(define (real? n)       (and (number? n)
+                             (or (not (eqv? (call n 'GetType) (get-type "System.Numerics.Complex")))
+                                 (= (call n 'Imaginary) 0.0))))
 ;; (reciprocal n) -- 1/n ; returns "oops!" if n is zero.
 (define (reciprocal n)  (if (= n 0) "oops!" (/ 1 n)))
 
@@ -221,14 +226,19 @@
 (define (zero? x)         (= x 0))
 ;; (square x) -- return x * x.
 (define (square x)        (* x x))
-;; (complex? n) / (rational? n) -- always #t for any number (this implementation supports only reals).
+;; Every supported number is complex; rational? excludes complex values and non-finite doubles.
 (define (complex? n)      (number? n))
-(define (rational? n)     (number? n))
+(define (rational? n)
+  (let ((t (call n 'GetType)))
+    (or (eqv? t (get-type "System.Int32"))
+        (eqv? t (get-type "System.Numerics.BigInteger"))
+        (eqv? t (get-type "Lisp.Rational"))
+        (and (eqv? t (get-type "System.Double")) (finite? n)))))
 
 ;; (exact->inexact n) -- convert exact integer to inexact double.
-;; (inexact->exact n) -- convert inexact double to nearest exact rational.
+;; (inexact->exact n) -- convert an inexact double to its exact rational value.
 ;; Example: (exact->inexact 3) ==> 3.0
-;; Example: (inexact->exact 3.5) ==> (exact rational representation, if supported)
+;; Example: (inexact->exact 3.5) ==> 7/2
 (define (exact->inexact n) (todouble n))
 ; inexact->exact: use the C# DoubleToExact for inexact inputs to get an exact Rational
 (define (inexact->exact n) (if (exact? n) n (CALLNATIVE 'DoubleToExact (todouble n))))
@@ -236,8 +246,12 @@
 (define exact   inexact->exact)
 (define inexact exact->inexact)
 
+;; Radix conversions use lowercase digits 0-9 and a-z.
+(define (%valid-radix? radix)
+  (and (exact? radix) (integer? radix) (<= 2 radix 36)))
+
 ;; (number->string n [radix]) -- convert number n to its string representation.
-;; Optional radix (e.g. 2, 8, 16) selects the base.  Default is base 10.
+;; Optional exact integer radix from 2 through 36 selects the base. Default is base 10.
 ;; Example: (number->string 255 16) ==> "ff"
 ;; Example: (number->string -255 16) ==> "-ff"
 (define (number->string n . rest)
@@ -246,19 +260,21 @@
           (call-static 'Lisp.Util 'NumberToString n)
           (call n 'ToString))
       (let ((radix (car rest)))
-        (cond
-          ((= radix 10) (number->string n))
-          ((negative? n) (string-append "-" (number->string (neg n) radix)))
-          ((zero? n) "0")
-          (else
-           (let loop ((k n) (digits '()))
-             (if (zero? k)
-                 (list->string
-                   (map (lambda (d)
-                          (integer->char (if (< d 10) (+ d 48) (+ d 87))))
-                        digits))
-                 (loop (quotient k radix)
-                       (cons (remainder k radix) digits)))))))))
+        (if (not (%valid-radix? radix))
+            (error "number->string: radix must be an exact integer from 2 through 36" radix)
+            (cond
+              ((= radix 10) (number->string n))
+              ((negative? n) (string-append "-" (number->string (neg n) radix)))
+              ((zero? n) "0")
+              (else
+               (let loop ((k n) (digits '()))
+                 (if (zero? k)
+                     (list->string
+                       (map (lambda (d)
+                              (integer->char (if (< d 10) (+ d 48) (+ d 87))))
+                            digits))
+                     (loop (quotient k radix)
+                           (cons (remainder k radix) digits))))))))))
 
 ;; (base b n) -- return the string representation of integer n in base b.
 ;; Example: (base 2 123) ==> "1111011"
@@ -306,6 +322,7 @@
            (let* ((radix (car rest))
                   (len   (string-length s)))
              (cond
+               ((not (%valid-radix? radix)) #f)
                ((= len 0) #f)
                ((char=? (string-ref s 0) #\-)
                 (let ((n (%parse-unsigned (substring s 1 len) radix)))

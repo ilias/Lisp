@@ -153,7 +153,7 @@ If you only need the stable reference, you can skip ahead to the language and li
 
 **Standard library additions:**
 
-- `number->string` / `string->number` (R7RS §6.2.7) — radix-aware numeric ↔ string conversion; `number->string` accepts an optional radix (2, 8, 10, 16) and handles negative numbers and BigIntegers correctly; `string->number` parses signed strings in any radix and returns `#f` for invalid input.
+- `number->string` / `string->number` (R7RS §6.2.7) — radix-aware numeric ↔ string conversion; this implementation accepts exact integer radices from 2 through 36, handles negative numbers and BigIntegers, and returns `#f` from `string->number` for invalid input.
 - `nan?` / `infinite?` / `finite?` (R7RS §6.2.6) — IEEE-754 numeric predicates.
 - `arithmetic-shift` (R7RS §6.2.6) — left shift for non-negative count, sign-extending right shift for negative count; correctly handles negative integers.
 - `floor-quotient` / `floor-remainder` / `truncate-quotient` / `truncate-remainder` (R7RS §6.2.6) — R7RS integer division operators; floor variants round toward −∞, truncate variants round toward zero; both work exactly over BigIntegers.
@@ -1496,12 +1496,12 @@ The interpreter implements a full exact/inexact numeric tower:
 
 ; Radix conversion
 (number->string n)          ; decimal
-(number->string n radix)    ; any radix (e.g. 2, 8, 16)
+(number->string n radix)    ; exact integer radix from 2 through 36
 (p-adic p)                  ; show exact results in p-adic form for prime p
 (p-adic p digits)           ; same, but only show the least-significant displayed digits
 (p-adic 10)                 ; restore default decimal/rational display
 (string->number s)          ; auto-detect int or float
-(string->number s radix)    ; parse integer in given radix
+(string->number s radix)    ; parse integer in radix 2 through 36, or #f on failure
 (string->integer s)         ; always parses as Int32
 (string->real s)            ; always parses as Double
 
@@ -1822,7 +1822,7 @@ Strings are immutable `System.String` values. "Mutating" operations return new s
 (string->number  s)            ; #f on parse failure
 (string->number  s radix)      ; integer in given radix, #f on failure
 (number->string  n)            ; shortest round-trip decimal; +nan.0 / +inf.0 / -inf.0
-(number->string  n radix)      ; integer in given radix
+(number->string  n radix)      ; integer in radix 2 through 36
 ```
 
 **Examples:**

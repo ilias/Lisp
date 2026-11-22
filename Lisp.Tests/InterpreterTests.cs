@@ -38,6 +38,38 @@ public sealed class InterpreterTests
         Assert.Equal("1000.+2000.i", Util.Dump(host.Eval("1_000+2_000i")));
     }
 
+    [Theory]
+    [InlineData("(string->number \"10\" 1)")]
+    [InlineData("(string->number \"10\" 37)")]
+    [InlineData("(string->number \"10\" 2.0)")]
+    public void ReturnsFalseForInvalidStringToNumberRadix(string expression)
+    {
+        var host = CreateHost();
+
+        Assert.False((bool)host.Eval(expression));
+    }
+
+    [Fact]
+    public void SupportsRadixBounds()
+    {
+        var host = CreateHost();
+
+        Assert.Equal(2, host.Eval("(string->number \"10\" 2)"));
+        Assert.Equal(35, host.Eval("(string->number \"z\" 36)"));
+        Assert.Equal("z", host.Eval("(number->string 35 36)"));
+    }
+
+    [Theory]
+    [InlineData("(number->string 10 1)")]
+    [InlineData("(number->string 10 37)")]
+    [InlineData("(number->string 10 2.0)")]
+    public void RejectsInvalidNumberToStringRadix(string expression)
+    {
+        var host = CreateHost();
+
+        Assert.Throws<RaiseException>(() => host.Eval(expression));
+    }
+
     [Fact]
     public void ExposesCommonMathematicalConstants()
     {
