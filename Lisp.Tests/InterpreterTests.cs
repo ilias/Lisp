@@ -71,6 +71,53 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void PreservesNumericTypesAcrossReaderPrinterRoundTrips()
+    {
+        var host = CreateHost();
+        (string Expression, bool Exact)[] cases =
+        [
+            ("0", true),
+            ("-2147483648", true),
+            ("2147483648", true),
+            ("-9223372036854775809", true),
+            ("1/3", true),
+            ("0.1", false),
+            ("3+4i", false),
+            ("-2.5i", false),
+            ("+inf.0", false),
+            ("-inf.0", false),
+            ("+nan.0", false)
+        ];
+
+        foreach (var (expression, exact) in cases)
+        {
+            var printed = Util.Dump(host.Eval(expression));
+            var reparsed = host.Eval(printed);
+
+            Assert.Equal(printed, Util.Dump(reparsed));
+            Assert.Equal(exact, host.Eval($"(exact? {printed})"));
+        }
+    }
+
+    [Fact]
+    public void PreservesExactRationalIdentitiesAcrossSmallIntegerRange()
+    {
+        var host = CreateHost();
+
+        for (int numerator = -8; numerator <= 8; numerator++)
+        {
+            for (int denominator = 1; denominator <= 8; denominator++)
+            {
+                var expression =
+                    $"(let ((x (/ {numerator} {denominator}))) " +
+                    $"(and (exact? x) (= (+ x (- x)) 0) (= (* x {denominator}) {numerator})))";
+
+                Assert.True((bool)host.Eval(expression), expression);
+            }
+        }
+    }
+
+    [Fact]
     public void ExposesCommonMathematicalConstants()
     {
         var host = CreateHost();
