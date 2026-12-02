@@ -21,7 +21,7 @@ app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, Can
 
     var (sessionId, session) = store.GetOrCreate(request.SessionId);
     var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName);
-    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause));
+    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource));
 }).WithName("Evaluate").WithSummary("Evaluate Scheme code or a REPL command");
 
 app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
@@ -42,7 +42,7 @@ app.MapPost("/api/debug", async (DebugRequest request, LispSessionStore store, C
     if (!store.TryGet(request.SessionId, out var session))
         return Results.BadRequest(new { error = "session not found" });
     var result = await session.ResumeAsync(request.OperationId, request.Action, cancellationToken, request.Argument);
-    return Results.Ok(new EvalResponse(request.SessionId, result.Result, result.Output, result.Error, result.Pause));
+    return Results.Ok(new EvalResponse(request.SessionId, result.Result, result.Output, result.Error, result.Pause, result.ErrorSource));
 }).WithName("ResumeDebugger").WithSummary("Resume or stop a paused evaluation");
 
 app.MapPost("/api/debug/state", (ResetRequest request, LispSessionStore store) =>
@@ -67,9 +67,9 @@ internal sealed record ResetRequest(string? SessionId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
-internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause);
+internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null);
 internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
-internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null);
+internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null);
 internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut);
 
 /// <summary>One isolated Scheme runtime bound to a browser session, evaluated one request at a time.</summary>
@@ -141,6 +141,7 @@ internal sealed class LispSession
             _diagnostics.GetStringBuilder().Clear();
             object? value = null;
             string? error = null;
+            SourceSpan? errorSource = null;
             try
             {
                 var command = code.Trim().Split([' ', '\t', '\r', '\n'], 2)[0].ToLowerInvariant();
@@ -156,6 +157,7 @@ internal sealed class LispSession
             catch (Exception ex)
             {
                 error = execution.TimedOut ? "Debugger pause timed out after 5 minutes." : ex.Message;
+                errorSource = GetErrorSource(ex);
             }
 
             if (execution.TimedOut)
@@ -171,11 +173,11 @@ internal sealed class LispSession
                 _host.EvalWithoutDebugger("(set! *OUTPUT* '())", "<web-setup>");
             }
             var combined = string.Concat(output, diagnostics);
-            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error);
+            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error, ErrorSource: errorSource);
         }
         catch (Exception ex)
         {
-            result = new SessionResult(Error: ex.Message);
+            result = new SessionResult(Error: ex.Message, ErrorSource: GetErrorSource(ex));
         }
         lock (_gate)
         {
@@ -189,6 +191,13 @@ internal sealed class LispSession
         execution.Actions.Dispose();
         execution.Cancellation.Dispose();
     }
+
+    private static SourceSpan? GetErrorSource(Exception exception) => exception switch
+    {
+        LispException { SchemeSource: { } source } => source,
+        RaiseException { SchemeSource: { } source } => source,
+        _ => null
+    };
 
     private DebuggerResumeAction OnPause(DebuggerPauseException pause)
     {

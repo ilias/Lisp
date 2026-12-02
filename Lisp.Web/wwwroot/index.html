@@ -27,19 +27,43 @@
   .button.primary:hover:not(:disabled) { background: #ffd393; }
   main { max-width: 1440px; margin: auto; padding: clamp(1.25rem, 3vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.5rem; }
   .workspace, aside { min-width: 0; }
-  .intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.2rem; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; }
+  .intro { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 0; }
+  .workspace-actions { display: flex; align-items: center; gap: .75rem; }
   .kicker { margin: 0 0 .35rem; color: var(--accent); font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   .intro p:last-child { margin: .45rem 0 0; color: var(--muted); font-size: .85rem; }
   #status { color: var(--green); font-size: .75rem; white-space: nowrap; }
   #status[data-state="error"] { color: var(--red); }
   .panel { overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); box-shadow: 0 12px 40px #0002; }
   .panel + .panel { margin-top: 1rem; }
+  .workspace > .panel + .panel { margin-top: 0; }
+  .debugger-panel { grid-column: 1 / -1; display: grid; gap: .75rem; padding: .9rem 1rem; border: 1px solid #7c6747; border-radius: .65rem; background: #211f1a; }
+  #debugger-panel[hidden], .debugger-inspector[hidden] { display: none; }
+  .debugger-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  .debugger-summary strong { color: var(--accent); }
+  #debugger-location, #debugger-countdown { color: var(--muted); font-size: .78rem; }
+  .debugger-actions, .debugger-inspector { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .debugger-inspector { align-items: stretch; border-top: 1px solid var(--line); padding-top: .75rem; }
+  #debugger-details { flex: 1 1 100%; max-height: 14rem; overflow: auto; margin: 0; padding: .75rem; border-radius: .4rem; background: #0e191f; color: var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
   .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
   .panel-title { display: flex; align-items: center; gap: .65rem; }
   .panel-title h3, aside h2 { margin: 0; font-size: .85rem; }
   .panel-title span, .meta { color: var(--muted); font-size: .72rem; }
+  .console-header { gap: .45rem; padding: .45rem .7rem; }
+  .console-header .panel-title { gap: .4rem; }
+  .console-header .panel-title h3 { font-size: .78rem; }
+  .console-header .panel-title span { font-size: .65rem; }
+  .console-header .panel-actions { gap: .3rem; }
+  .console-header .button { padding: .38rem .55rem; font-size: .7rem; }
+  .console-filter { width: min(9rem, 100%); border: 1px solid var(--line); border-radius: .35rem; padding: .35rem .5rem; color: var(--text); background: var(--panel-alt); font-size: .7rem; }
   #log { height: clamp(16rem, 36vh, 28rem); overflow: auto; padding: 1rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
   #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
+  #console-filter-empty { margin: 0; padding: 0 1rem 1rem; color: var(--muted); font-size: .8rem; }
+  .console-run { border: 1px solid var(--line); border-radius: .4rem; background: #101a20; }
+  .console-run + .console-run, .console-run + .entry, .entry + .console-run { margin-top: .65rem; }
+  .console-run summary { padding: .55rem .7rem; color: var(--accent); cursor: pointer; font-size: .78rem; font-weight: 600; }
+  .console-run-content { padding: 0 .7rem .65rem; }
+  .console-run .entry { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .entry { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .75rem; padding: .35rem 0; }
   .entry + .prompt { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
   .entry-label { color: var(--muted); font: 700 .65rem/2 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
@@ -60,11 +84,20 @@
   .syntax-literal { color: #a9d8de; }
   .bracket-match { color: #fff; background: #536d59; border-radius: 2px; }
   .bracket-unmatched { color: #fff; background: #9c4a46; border-radius: 2px; }
+  .error-location { color: #fff; background: #8d3935; text-decoration: underline wavy var(--red); text-underline-offset: 2px; }
   #code::placeholder { color: #819395; }
   .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .8rem; }
+  .editor-indicators { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
   .hint { margin: .65rem 0 0; color: var(--muted); font-size: .73rem; }
   #paren-status { color: var(--muted); font-size: .73rem; }
   #paren-status[data-unmatched="true"] { color: var(--red); }
+  #cursor-position, #error-location-status { color: var(--muted); font-size: .73rem; }
+  #error-location-status { color: var(--red); }
+  .example-expected { display: block; margin-top: .25rem; color: var(--muted); font-size: .68rem; }
+  .example-actions { display: flex; gap: .5rem; margin-top: .75rem; }
+  .example-lesson { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .7rem; }
+  .example-lesson summary { color: var(--accent); cursor: pointer; font-size: .8rem; font-weight: 600; }
+  .example-lesson p { margin-top: .45rem; }
   kbd { color: var(--text); font: inherit; }
   aside { display: grid; align-content: start; gap: 1rem; }
   .side-card { padding: 1.1rem; border: 1px solid var(--line); border-radius: .65rem; background: #151f27d9; }
@@ -73,6 +106,7 @@
   .examples { display: grid; gap: .5rem; margin-top: .9rem; }
   .example { display: block; width: 100%; text-align: left; padding: .7rem; border: 1px solid var(--line); border-radius: .4rem; background: #1a2931; color: var(--text); }
   .example:hover { border-color: var(--accent); }
+  .example.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
   .example strong { display: block; font-size: .78rem; }
   .example code { display: block; margin-top: .2rem; color: var(--blue); font-size: .7rem; overflow-wrap: anywhere; }
   .session-id { display: block; margin-top: .7rem; color: var(--accent); font: .7rem "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
@@ -81,7 +115,35 @@
   .docs-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
   .docs-header h2 { margin: 0; font-size: 1.1rem; }
   .docs-header select { max-width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--panel-alt); }
-  #docs-content { overflow: auto; max-height: 65vh; white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
+  .docs-search { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-top: .75rem; }
+  .docs-search input { min-width: 9rem; flex: 1; border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .6rem; color: var(--text); background: var(--panel-alt); }
+  #docs-search-status { min-width: 6rem; color: var(--muted); font-size: .72rem; }
+  .docs-layout { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 1rem; margin-top: .75rem; }
+  #docs-toc { position: sticky; top: 0; align-self: start; max-height: 65vh; overflow: auto; padding: .25rem .75rem .25rem 0; border-right: 1px solid var(--line); }
+  #docs-toc h3 { margin: 0 0 .5rem; font-size: .78rem; }
+  #docs-toc ol { margin: 0; padding-left: 1.2rem; }
+  #docs-toc li { margin: .25rem 0; font-size: .72rem; }
+  #docs-toc a { color: var(--blue); text-decoration: none; }
+  #docs-toc a:hover { text-decoration: underline; }
+  #docs-toc .toc-level-3 { margin-left: .55rem; }
+  #docs-toc .toc-level-4 { margin-left: 1rem; }
+  #docs-content { overflow: auto; max-height: 65vh; padding: .25rem .4rem; color: var(--text); line-height: 1.65; }
+  #docs-content .docs-search-match { border-radius: .25rem; background: #3a3225; }
+  #docs-content .docs-search-current { outline: 1px solid var(--accent); }
+  #docs-content h1, #docs-content h2, #docs-content h3, #docs-content h4 { margin: 1.4em 0 .45em; line-height: 1.25; }
+  #docs-content h1 { margin-top: 0; font: 700 1.5rem Georgia, serif; }
+  #docs-content h2 { font-size: 1.2rem; }
+  #docs-content h3 { font-size: 1rem; }
+  #docs-content p, #docs-content ul, #docs-content ol, #docs-content blockquote { margin: .65rem 0; }
+  #docs-content li + li { margin-top: .25rem; }
+  #docs-content a { color: var(--blue); }
+  #docs-content code, #docs-content pre { font-family: "Cascadia Code", Consolas, monospace; }
+  #docs-content :not(pre) > code { padding: .08rem .3rem; border-radius: .25rem; background: var(--panel-alt); color: var(--accent); }
+  #docs-content pre { overflow: auto; margin: .8rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: .4rem; background: #0e191f; font-size: .8rem; }
+  #docs-content blockquote { padding-left: .85rem; border-left: 3px solid var(--line); color: var(--muted); }
+  #docs-content table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .82rem; }
+  #docs-content th, #docs-content td { padding: .45rem .55rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  #docs-content th { background: var(--panel-alt); }
   @media (min-width: 901px) and (max-height: 900px) {
     .header-inner { padding-block: .65rem; }
     main { padding-block: .9rem; }
@@ -94,7 +156,17 @@
     .editor-footer { margin-top: .5rem; }
     .hint { margin-top: .4rem; }
   }
+  @media (min-width: 1200px) {
+    .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workspace[data-layout="stacked"] { grid-template-columns: minmax(0, 1fr); }
+    .workspace[data-layout="side-by-side"] > #form { display: flex; flex-direction: column; }
+    .workspace[data-layout="side-by-side"] > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
+    .workspace[data-layout="side-by-side"] > #form .code-wrap { flex: 1; min-height: 9rem; }
+    .workspace[data-layout="side-by-side"] > #form #code { height: 100%; min-height: 0; }
+  }
+  @media (max-width: 1199px) { #workspace-layout { display: none; } }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 700px) { .docs-layout { grid-template-columns: 1fr; } #docs-toc { position: static; max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 .6rem; } }
   @media (max-width: 600px) { .brand p { display: none; } .intro { align-items: start; flex-direction: column; } aside { grid-template-columns: 1fr; } .entry { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; } .panel-actions .button { padding: .45rem .6rem; } }
   @media (forced-colors: active) { #highlight { display: none; } .highlighting #code { color: CanvasText; caret-color: auto; } }
 </style>
@@ -118,28 +190,67 @@
     <section class="workspace" aria-label="Workspace">
       <div class="intro">
         <div><p class="kicker">Your playground</p><p>Write, evaluate, and build on your ideas one expression at a time.</p></div>
-        <span id="status" role="status">Ready</span>
+        <div class="workspace-actions">
+          <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
+          <span id="status" role="status">Ready</span>
+        </div>
       </div>
-      <section class="panel" aria-labelledby="console-title">
-        <div class="panel-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button></div></div>
-        <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
+      <section class="debugger-panel" id="debugger-panel" aria-label="Paused evaluation" hidden>
+        <div class="debugger-summary">
+          <div><strong>Debugger paused</strong> <span id="debugger-location"></span></div>
+          <span id="debugger-countdown" aria-label="Debugger pause timeout"></span>
+          <div class="debugger-actions">
+            <button class="button" id="debug-continue" type="button">Continue</button>
+            <button class="button" id="debug-step" type="button">Step</button>
+            <button class="button" id="debug-stop" type="button">Stop</button>
+          </div>
+        </div>
+        <div class="debugger-inspector">
+          <div role="group" aria-label="Inspect paused evaluation">
+            <button class="button" id="debug-locals" type="button">Locals</button>
+            <button class="button" id="debug-backtrace" type="button">Backtrace</button>
+          </div>
+          <pre id="debugger-details" aria-live="polite">Choose Locals or Backtrace to inspect this pause.</pre>
+        </div>
       </section>
       <form class="panel" id="form">
         <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button></div></div>
         <div class="editor-wrap">
           <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" autofocus></textarea></div>
-          <div class="editor-footer"><div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button></div><span id="paren-status" aria-live="polite"></span></div>
-          <p class="hint" id="editor-hint"><kbd>Enter</kbd> to run · <kbd>Shift + Enter</kbd> for a new line · <kbd>Ctrl/⌘ + Enter</kbd> to run selection · <kbd>Alt + ↑/↓</kbd> for history · Try <kbd>:help</kbd></p>
+          <div class="editor-footer">
+            <div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button><button class="button" id="load-file-button" type="button">Load file</button></div>
+            <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
+          </div>
+          <p class="hint" id="editor-hint"><kbd>Enter</kbd> to run · <kbd>Shift + Enter</kbd> for an indented line · brackets and quotes auto-pair · <kbd>Ctrl/⌘ + Enter</kbd> to run selection · <kbd>Alt + ↑/↓</kbd> for history</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
         </div>
       </form>
+      <section class="panel" aria-labelledby="console-title">
+        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button></div></div>
+        <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
+        <p id="console-filter-empty" hidden>No matching console entries.</p>
+      </section>
     </section>
     <aside aria-label="Getting started">
-      <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose an example to put it in the editor, then run it.</p><div class="examples">
-        <button class="example" type="button" data-code="(+ 1 2 3)"><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code></button>
-        <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))"><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code></button>
-        <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting"><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code></button>
-      </div></section>
+      <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose a sample to load it, run it directly, or copy its code.</p><div class="examples">
+        <button class="example" type="button" data-code="(+ 1 2 3)" data-output="6"><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
+        <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
+        <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting" data-output="&quot;hello, lisp&quot;"><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code><span class="example-expected">Expected: "hello, lisp"</span></button>
+        <button class="example" type="button" data-code="(define (factorial n) (if (= n 0) 1 (* n (factorial (- n 1))))) (factorial 6)" data-output="720"><strong>Write a recursive function</strong><code>factorial(6) → 720</code><span class="example-expected">Expected: 720</span></button>
+        <button class="example" type="button" data-code="(filter even? '(1 2 3 4 5 6))" data-output="(2 4 6)"><strong>Filter a list</strong><code>(filter even? '(1 2 3 4 5 6))</code><span class="example-expected">Expected: (2 4 6)</span></button>
+        <button class="example" type="button" data-code="(when #t 'macros-work)" data-output="macros-work"><strong>Try a macro</strong><code>(when #t 'macros-work)</code><span class="example-expected">Expected: macros-work</span></button>
+        <button class="example" type="button" data-code="(call-static 'System.Math 'Sqrt 81.0)" data-output="9."><strong>Call .NET Math</strong><code>(call-static 'System.Math 'Sqrt 81.0)</code><span class="example-expected">Expected: 9.</span></button>
+      </div>
+      <div class="example-actions"><button class="button" id="run-example" type="button" disabled>Run sample</button><button class="button" id="copy-example" type="button" disabled>Copy code</button></div>
+      <p class="hint" id="example-selection">Select a sample to enable Run and Copy.</p>
+      <details class="example-lesson"><summary>Mini-lesson: define, then reuse</summary>
+        <p>Run step 1 before step 2; definitions persist across evaluations.</p>
+        <div class="examples">
+          <button class="example" type="button" data-code="(define (square x) (* x x))" data-output="square"><strong>Step 1: Define <code>square</code></strong><code>(define (square x) (* x x))</code><span class="example-expected">Expected: square</span></button>
+          <button class="example" type="button" data-code="(map square '(1 2 3 4))" data-output="(1 4 9 16)"><strong>Step 2: Map it</strong><code>(map square '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
+        </div>
+      </details></section>
+      <p class="hint">The .NET interop example runs on the server. Only use this interface with code you trust.</p>
       <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions expire after inactivity and are shared by tabs in this browser.</p><span class="session-id" id="session-label">New session</span></section>
     </aside>
   </main>
@@ -149,10 +260,20 @@
       <label>Guide <select id="docs-select"><option value="help">Web REPL help</option><option value="getting-started">Getting started</option><option value="language">Language</option><option value="standard-library">Standard library</option><option value="repl">REPL</option><option value="examples">Examples</option><option value="reference">Reference</option><option value="interop">Interop</option><option value="embedding">Embedding</option><option value="architecture">Architecture</option></select></label>
       <button class="button" id="close-docs" type="button">Close</button>
     </div>
-    <pre id="docs-content"></pre>
+    <div class="docs-search">
+      <input id="docs-search" type="search" placeholder="Find in this guide" aria-label="Find in this guide">
+      <button class="button" id="docs-search-previous" type="button" disabled>Previous match</button>
+      <button class="button" id="docs-search-next" type="button" disabled>Next match</button>
+      <span id="docs-search-status" role="status">Search this guide</span>
+    </div>
+    <div class="docs-layout">
+      <nav id="docs-toc" aria-label="Contents"></nav>
+      <article id="docs-content" tabindex="0"></article>
+    </div>
   </dialog>
   <script type="module">
     import { analyzeScheme, bracketAtCaret } from "./editor.mjs";
+    import { renderMarkdown } from "./docs.mjs";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -163,8 +284,13 @@
     const form = document.getElementById("form");
     const code = document.getElementById("code");
     const codeWrap = document.getElementById("code-wrap");
+    const workspace = document.querySelector(".workspace");
+    const workspaceLayout = document.getElementById("workspace-layout");
+    const loadFileButton = document.getElementById("load-file-button");
     const highlight = document.getElementById("highlight");
     const parenStatus = document.getElementById("paren-status");
+    const cursorPosition = document.getElementById("cursor-position");
+    const errorLocationStatus = document.getElementById("error-location-status");
     const runSelection = document.getElementById("run-selection");
     const status = document.getElementById("status");
     const sessionLabel = document.getElementById("session-label");
@@ -172,6 +298,11 @@
     const reset = document.getElementById("reset");
     const clear = document.getElementById("clear");
     const copy = document.getElementById("copy");
+    const consoleSearch = document.getElementById("console-search");
+    const consoleFilterEmpty = document.getElementById("console-filter-empty");
+    const runExample = document.getElementById("run-example");
+    const copyExample = document.getElementById("copy-example");
+    const exampleSelection = document.getElementById("example-selection");
     const previous = document.getElementById("previous");
     const next = document.getElementById("next");
     const fontSize = document.getElementById("font-size");
@@ -179,58 +310,192 @@
     const docsDialog = document.getElementById("docs-dialog");
     const docsSelect = document.getElementById("docs-select");
     const docsContent = document.getElementById("docs-content");
+    const docsToc = document.getElementById("docs-toc");
+    const docsSearch = document.getElementById("docs-search");
+    const docsSearchPrevious = document.getElementById("docs-search-previous");
+    const docsSearchNext = document.getElementById("docs-search-next");
+    const docsSearchStatus = document.getElementById("docs-search-status");
+    const allowedDocuments = new Set(Array.from(docsSelect.options, option => option.value).filter(name => name !== "help"));
+    const debuggerPanel = document.getElementById("debugger-panel");
+    const debuggerLocation = document.getElementById("debugger-location");
+    const debuggerCountdown = document.getElementById("debugger-countdown");
+    const debuggerDetails = document.getElementById("debugger-details");
     let pause = null;
     let pauseTimer = null;
+    let debuggerCountdownTimer = null;
     let pauseExpires = 0;
     let analyzedText = null;
     let editorAnalysis;
-    const webHelp = `Enter Scheme expressions or REPL commands in the editor.
+    let editorErrorRange = null;
+    let activeConsoleRun = null;
+    let consoleRunNumber = 0;
+    let selectedExample = null;
+    let docsMatches = [];
+    let docsMatchIndex = -1;
+    const webHelp = `# Web REPL help
 
-:help                 Show the command list in the console
-:doc NAME             Show documentation for a symbol
-:env [pattern]        List functions and macros
-:expand EXPR          Expand a macro
-:time EXPR            Evaluate and time an expression
-:disasm NAME [MODE]   Show bytecode
-:bench [N]            Run the built-in benchmark
-:stats / :profile     Show runtime statistics or profile an expression
-:history [N|/pattern/] Show session history
-:load                 Choose and evaluate a local file
-:break [NAME|clear]   Manage breakpoints
-:continue / :step / :next   Resume a paused evaluation
-:backtrace / :locals  Inspect a paused evaluation
-:quit / :exit         Reset the web session
+Enter Scheme expressions or REPL commands in the editor.
 
-To debug, enable (debug #t), then set a breakpoint with :break NAME.
-Paused evaluations are cancelled after 5 minutes. Reset also stops a pause.
-The browser chooses local files; server paths are not accepted by :load.`;
+## Commands
+
+- \`:help\` — Show this command list
+- \`:doc NAME\` — Show documentation for a symbol
+- \`:env [pattern]\` — List functions and macros
+- \`:expand EXPR\` — Expand a macro
+- \`:time EXPR\` — Evaluate and time an expression
+- \`:disasm NAME [MODE]\` — Show bytecode
+- \`:bench [N]\` — Run the built-in benchmark
+- \`:stats\` / \`:profile\` — Show runtime statistics or profile an expression
+- \`:history [N|/pattern/]\` — Show session history
+- \`:load\` — Choose and evaluate a local file
+- \`:break [NAME|clear]\` — Manage breakpoints
+- \`:continue\` / \`:step\` / \`:next\` / \`:stop\` — Control a paused evaluation
+- \`:backtrace\` / \`:locals\` — Inspect a paused evaluation
+- \`:quit\` / \`:exit\` — Reset the web session
+
+## Debugging
+
+Enable debugging with \`(debug #t)\`, then set a breakpoint with \`:break NAME\`.
+Paused evaluations are cancelled after five minutes. Use the debugger controls or
+reset the session to stop a paused evaluation.
+
+Use **Load file** or \`:load\` to choose a local Scheme file; server paths are not accepted.`;
 
     async function showDocs() {
       const selected = docsSelect.value;
+      docsToc.replaceChildren();
       if (selected === "help") {
-        docsContent.textContent = webHelp;
+        docsContent.replaceChildren(renderMarkdown(webHelp, allowedDocuments));
+        updateDocsNavigation();
         return;
       }
       docsContent.textContent = "Loading…";
+      updateDocsSearch();
       try {
         const response = await fetch(`/api/docs/${encodeURIComponent(selected)}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const text = await response.text();
-        if (docsSelect.value === selected) docsContent.textContent = text;
+        if (docsSelect.value === selected) {
+          docsContent.replaceChildren(renderMarkdown(text, allowedDocuments));
+          updateDocsNavigation();
+          updateDocsSearch();
+        }
       } catch (error) {
-        if (docsSelect.value === selected) docsContent.textContent = `Could not load documentation: ${error.message}`;
+        if (docsSelect.value === selected) {
+          docsContent.textContent = `Could not load documentation: ${error.message}`;
+          updateDocsSearch();
+        }
       }
+    }
+
+    function updateDocsNavigation() {
+      const headings = docsContent.querySelectorAll("h1, h2, h3, h4");
+      if (!headings.length) {
+        docsToc.textContent = "No sections";
+        return;
+      }
+      const title = document.createElement("h3");
+      title.textContent = "On this page";
+      const list = document.createElement("ol");
+      for (const heading of headings) {
+        const item = document.createElement("li");
+        item.className = `toc-level-${heading.tagName.slice(1)}`;
+        const link = document.createElement("a");
+        link.href = `#${heading.id}`;
+        link.dataset.anchor = heading.id;
+        link.textContent = heading.textContent;
+        item.append(link);
+        list.append(item);
+      }
+      docsToc.replaceChildren(title, list);
+    }
+
+    function updateDocsSearch() {
+      for (const match of docsContent.querySelectorAll(".docs-search-match")) {
+        match.classList.remove("docs-search-match", "docs-search-current");
+      }
+      const query = docsSearch.value.trim().toLocaleLowerCase();
+      docsMatches = query
+        ? Array.from(docsContent.querySelectorAll("h1, h2, h3, h4, p, pre, li, th, td"))
+          .filter(element => element.textContent.toLocaleLowerCase().includes(query))
+        : [];
+      docsMatchIndex = docsMatches.length ? 0 : -1;
+      docsMatches.forEach((element, index) => {
+        element.classList.add("docs-search-match");
+        if (index === docsMatchIndex) element.classList.add("docs-search-current");
+      });
+      docsSearchPrevious.disabled = docsMatches.length === 0;
+      docsSearchNext.disabled = docsMatches.length === 0;
+      docsSearchStatus.textContent = query
+        ? docsMatches.length ? `1 of ${docsMatches.length} matches` : "No matches"
+        : "Search this guide";
+    }
+
+    function moveDocsMatch(direction) {
+      if (!docsMatches.length) return;
+      docsMatches[docsMatchIndex]?.classList.remove("docs-search-current");
+      docsMatchIndex = (docsMatchIndex + direction + docsMatches.length) % docsMatches.length;
+      const match = docsMatches[docsMatchIndex];
+      match.classList.add("docs-search-current");
+      docsSearchStatus.textContent = `${docsMatchIndex + 1} of ${docsMatches.length} matches`;
+      match.scrollIntoView({ block: "center" });
+    }
+
+    function scrollDocsToAnchor(anchor) {
+      if (!anchor) {
+        docsContent.scrollTop = 0;
+        return;
+      }
+      requestAnimationFrame(() => {
+        const target = document.getElementById(anchor);
+        if (target && docsContent.contains(target)) target.scrollIntoView({ block: "start" });
+      });
+    }
+
+    async function showDocsAtAnchor(anchor) {
+      await showDocs();
+      scrollDocsToAnchor(anchor);
     }
 
     document.getElementById("open-docs").addEventListener("click", () => { docsDialog.showModal(); showDocs(); });
     document.getElementById("close-docs").addEventListener("click", () => docsDialog.close());
     docsSelect.addEventListener("change", showDocs);
+    docsSearch.addEventListener("input", updateDocsSearch);
+    docsSearchPrevious.addEventListener("click", () => moveDocsMatch(-1));
+    docsSearchNext.addEventListener("click", () => moveDocsMatch(1));
+    docsSearch.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        moveDocsMatch(event.shiftKey ? -1 : 1);
+      }
+    });
+    docsToc.addEventListener("click", event => {
+      const link = event.target instanceof Element ? event.target.closest("a[data-anchor]") : null;
+      if (!link) return;
+      event.preventDefault();
+      scrollDocsToAnchor(link.dataset.anchor);
+    });
+    docsContent.addEventListener("click", async event => {
+      const link = event.target instanceof Element ? event.target.closest("a[data-document], a[data-anchor]") : null;
+      if (!link) return;
+      if (link.dataset.document) {
+        event.preventDefault();
+        docsSelect.value = link.dataset.document;
+        await showDocsAtAnchor(link.dataset.anchor);
+      } else if (link.dataset.anchor) {
+        event.preventDefault();
+        scrollDocsToAnchor(link.dataset.anchor);
+      }
+    });
 
     const savedFontSize = localStorage.getItem("lisp-font-size");
     if (Array.from(fontSize.options).some(option => option.value === savedFontSize)) {
       fontSize.value = savedFontSize;
     }
     document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
+    const savedWorkspaceLayout = localStorage.getItem("lisp-workspace-layout");
+    workspace.dataset.layout = savedWorkspaceLayout === "stacked" ? "stacked" : "side-by-side";
+    workspaceLayout.setAttribute("aria-pressed", String(workspace.dataset.layout === "stacked"));
     fontSize.addEventListener("change", () => {
       document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
       try {
@@ -249,10 +514,31 @@ The browser chooses local files; server paths are not accepted by :load.`;
       status.dataset.state = state;
     }
 
+    function updateDebuggerControls() {
+      for (const button of debuggerPanel.querySelectorAll("button")) {
+        button.disabled = busy || !pause;
+      }
+      loadFileButton.disabled = busy || Boolean(pause);
+    }
+
+    workspaceLayout.addEventListener("click", () => {
+      const stacked = workspace.dataset.layout !== "stacked";
+      workspace.dataset.layout = stacked ? "stacked" : "side-by-side";
+      workspaceLayout.setAttribute("aria-pressed", String(stacked));
+      try {
+        localStorage.setItem("lisp-workspace-layout", workspace.dataset.layout);
+      } catch (error) {
+        setStatus(`Could not save layout: ${error.message}`, "error");
+      }
+    });
+
     function setBusy(value, message = "Ready") {
       busy = value;
       submit.disabled = value;
       reset.disabled = value;
+      updateDebuggerControls();
+      syncConsoleControls();
+      updateExampleControls();
       updateEditor();
       setStatus(message);
     }
@@ -260,6 +546,46 @@ The browser chooses local files; server paths are not accepted by :load.`;
     function syncEditorScroll() {
       highlight.scrollTop = code.scrollTop;
       highlight.scrollLeft = code.scrollLeft;
+    }
+
+    function updateCursorPosition() {
+      const before = code.value.slice(0, code.selectionStart);
+      const lines = before.split(/\r\n|\r|\n/);
+      cursorPosition.textContent = `Line ${lines.length}, column ${lines.at(-1).length + 1}`;
+    }
+
+    function clearErrorLocation() {
+      editorErrorRange = null;
+      errorLocationStatus.textContent = "";
+      updateEditor();
+    }
+
+    function offsetAtLineColumn(text, line, column) {
+      let currentLine = 1;
+      let start = 0;
+      while (currentLine < line && start < text.length) {
+        const newline = text.indexOf("\n", start);
+        if (newline < 0) return text.length;
+        start = newline + 1;
+        currentLine++;
+      }
+      const lineEnd = text.indexOf("\n", start);
+      return Math.min(start + Math.max(0, column - 1), lineEnd < 0 ? text.length : lineEnd);
+    }
+
+    function showErrorLocation(source, expression, editorOffset) {
+      if (!source) return;
+      const location = `line ${source.startLine}, column ${source.startColumn}`;
+      const sourceName = source.sourceName ? `${source.sourceName}: ` : "";
+      errorLocationStatus.textContent = `Error at ${sourceName}${location}`;
+      if (editorOffset === null || source.sourceName !== "<web>"
+        || code.value.slice(editorOffset, editorOffset + expression.length) !== expression) return;
+      const start = editorOffset + offsetAtLineColumn(expression, source.startLine, source.startColumn);
+      const end = editorOffset + offsetAtLineColumn(expression, source.endLine, source.endColumn);
+      editorErrorRange = { start, end: Math.max(start + 1, end) };
+      code.setSelectionRange(start, start);
+      code.focus({ preventScroll: true });
+      updateEditor();
     }
 
     function updateEditor() {
@@ -273,24 +599,43 @@ The browser chooses local files; server paths are not accepted by :load.`;
       const fragment = document.createDocumentFragment();
       for (const token of editorAnalysis.tokens) {
         const content = text.slice(token.start, token.end);
-        const classes = [];
-        if (token.type) classes.push(`syntax-${token.type}`);
-        if (bracket && (token.start === bracket.position || token.start === bracket.match)) {
-          classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
+        const boundaries = [token.start, token.end];
+        for (const position of [bracket?.position, bracket?.match]) {
+          if (position !== null && position !== undefined && position >= token.start && position < token.end) {
+            boundaries.push(position, position + 1);
+          }
         }
-        if (classes.length) {
-          const span = document.createElement("span");
-          span.className = classes.join(" ");
-          span.textContent = content;
-          fragment.appendChild(span);
-        } else {
-          fragment.appendChild(document.createTextNode(content));
+        if (editorErrorRange) {
+          for (const position of [editorErrorRange.start, editorErrorRange.end]) {
+            if (position > token.start && position < token.end) boundaries.push(position);
+          }
+        }
+        boundaries.sort((left, right) => left - right);
+        for (let index = 0; index < boundaries.length - 1; index++) {
+          const start = boundaries[index];
+          const end = boundaries[index + 1];
+          if (start === end) continue;
+          const classes = [];
+          if (token.type) classes.push(`syntax-${token.type}`);
+          if (bracket && (start === bracket.position || start === bracket.match)) {
+            classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
+          }
+          if (editorErrorRange && start < editorErrorRange.end && end > editorErrorRange.start) classes.push("error-location");
+          if (classes.length) {
+            const span = document.createElement("span");
+            span.className = classes.join(" ");
+            span.textContent = text.slice(start, end);
+            fragment.appendChild(span);
+          } else {
+            fragment.appendChild(document.createTextNode(text.slice(start, end)));
+          }
         }
       }
       if (text.endsWith("\n")) fragment.appendChild(document.createTextNode(" "));
       highlight.replaceChildren(fragment);
       parenStatus.textContent = bracket ? (bracket.match === null ? "Unmatched bracket" : "Matching brackets") : "";
       parenStatus.dataset.unmatched = String(bracket?.match === null);
+      updateCursorPosition();
       runSelection.disabled = busy || !text.slice(code.selectionStart, code.selectionEnd).trim();
       syncEditorScroll();
     }
@@ -317,6 +662,76 @@ The browser chooses local files; server paths are not accepted by :load.`;
       code.focus();
     }
 
+    function consoleText(container) {
+      return Array.from(container.querySelectorAll(".entry"), entry => {
+        const label = entry.querySelector(".entry-label")?.textContent ?? "";
+        const content = entry.querySelector(".entry-text")?.textContent ?? "";
+        return `${label}: ${content}`;
+      }).join("\n");
+    }
+
+    function syncConsoleControls() {
+      const hasEntries = Boolean(log.querySelector(".entry"));
+      clear.disabled = busy || !hasEntries;
+      copy.disabled = busy || !hasEntries;
+    }
+
+    function updateExampleControls() {
+      for (const button of document.querySelectorAll(".example")) button.disabled = busy;
+      runExample.disabled = busy || !selectedExample;
+      copyExample.disabled = busy || !selectedExample;
+    }
+
+    function updateConsoleFilter() {
+      const query = consoleSearch.value.trim().toLocaleLowerCase();
+      let visibleEntries = 0;
+      for (const item of log.children) {
+        if (item.classList.contains("console-run")) {
+          const entries = Array.from(item.querySelectorAll(".entry"));
+          const matching = entries.filter(entry => entry.textContent.toLocaleLowerCase().includes(query));
+          const summaryMatch = item.querySelector("summary").textContent.toLocaleLowerCase().includes(query);
+          const visible = !query || summaryMatch || matching.length > 0;
+          item.hidden = !visible;
+          if (query && visible) item.open = true;
+          for (const entry of entries) entry.hidden = Boolean(query && !summaryMatch && !matching.includes(entry));
+          visibleEntries += query && !summaryMatch ? matching.length : visible ? entries.length : 0;
+        } else {
+          const visible = !query || item.textContent.toLocaleLowerCase().includes(query);
+          item.hidden = !visible;
+          if (visible) visibleEntries++;
+        }
+      }
+      consoleFilterEmpty.hidden = !query || visibleEntries > 0;
+    }
+
+    function trimConsole() {
+      while (log.children.length > 50) log.firstElementChild.remove();
+    }
+
+    function beginConsoleRun(expression) {
+      const run = document.createElement("details");
+      run.className = "console-run";
+      run.open = true;
+      const summary = document.createElement("summary");
+      const shortExpression = expression.replace(/\s+/g, " ").slice(0, 100);
+      summary.dataset.baseLabel = `Run ${++consoleRunNumber}: ${shortExpression}`;
+      summary.textContent = summary.dataset.baseLabel;
+      const content = document.createElement("div");
+      content.className = "console-run-content";
+      run.append(summary, content);
+      log.append(run);
+      activeConsoleRun = content;
+      trimConsole();
+      updateConsoleFilter();
+      syncConsoleControls();
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function endConsoleRun() {
+      activeConsoleRun = null;
+      syncConsoleControls();
+    }
+
     function append(className, label, text) {
       const entry = document.createElement("div");
       entry.className = "entry " + className;
@@ -325,12 +740,25 @@ The browser chooses local files; server paths are not accepted by :load.`;
       heading.textContent = label;
       const content = document.createElement("span");
       content.className = "entry-text";
-      content.textContent = text;
+      const outputText = String(text);
+      content.textContent = outputText.length > 10000 ? `${outputText.slice(0, 10000)}\n[Entry truncated]` : outputText;
       entry.append(heading, content);
-      log.appendChild(entry);
-      log.scrollTop = log.scrollHeight;
-      clear.disabled = false;
-      copy.disabled = false;
+      const container = activeConsoleRun ?? log;
+      container.appendChild(entry);
+      if (activeConsoleRun) {
+        const run = activeConsoleRun.closest(".console-run");
+        while (activeConsoleRun.children.length > 50) {
+          activeConsoleRun.firstElementChild.remove();
+          const trimmed = Number(run.dataset.trimmed ?? 0) + 1;
+          run.dataset.trimmed = String(trimmed);
+          run.querySelector("summary").textContent = `${run.querySelector("summary").dataset.baseLabel} (${trimmed} earlier entries omitted)`;
+        }
+      } else {
+        trimConsole();
+      }
+      updateConsoleFilter();
+      syncConsoleControls();
+      if (!entry.hidden) log.scrollTop = log.scrollHeight;
     }
 
     async function post(url, body) {
@@ -351,10 +779,40 @@ The browser chooses local files; server paths are not accepted by :load.`;
 
     function showPause(details) {
       pause = details;
-      append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse :continue, :step, :next, :backtrace, :locals, or :quit.`);
+      append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse Continue, Step, Stop, Locals, or Backtrace.`);
+      debuggerPanel.hidden = false;
+      debuggerLocation.textContent = `in ${details.procedure}${details.source ? ` at ${details.source}` : ""}: ${details.expression}`;
       setStatus("Debugger paused");
       pauseExpires = Date.now() + details.timeoutMs;
+      debuggerDetails.textContent = "Choose Locals or Backtrace to inspect this pause.";
+      updateDebuggerControls();
+      updateDebuggerCountdown();
       schedulePauseTimeout(details);
+    }
+
+    function updateDebuggerCountdown() {
+      clearTimeout(debuggerCountdownTimer);
+      if (!pause) return;
+      const remaining = Math.max(0, pauseExpires - Date.now());
+      if (remaining === 0) {
+        debuggerCountdown.textContent = "Pause timeout reached; stopping…";
+        return;
+      }
+      const seconds = Math.ceil(remaining / 1000);
+      const minutes = Math.floor(seconds / 60);
+      debuggerCountdown.textContent = `Auto-stops in ${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+      debuggerCountdownTimer = setTimeout(updateDebuggerCountdown, 1000);
+    }
+
+    function clearPause() {
+      clearTimeout(pauseTimer);
+      clearTimeout(debuggerCountdownTimer);
+      pause = null;
+      debuggerPanel.hidden = true;
+      debuggerLocation.textContent = "";
+      debuggerCountdown.textContent = "";
+      debuggerDetails.textContent = "Choose Locals or Backtrace to inspect a pause.";
+      updateDebuggerControls();
     }
 
     function schedulePauseTimeout(details) {
@@ -368,7 +826,7 @@ The browser chooses local files; server paths are not accepted by :load.`;
         try {
           const data = await post("/api/debug", { sessionId, operationId: details.operationId, action: "stop" });
           if (!pause || pause.operationId !== details.operationId) return;
-          pause = null;
+          clearPause();
           if (data.output) append("output", "Output", data.output.replace(/\r?\n$/, ""));
           append("error", "Error", data.error || "Debugger pause timed out.");
           setStatus("Evaluation failed", "error");
@@ -394,21 +852,47 @@ The browser chooses local files; server paths are not accepted by :load.`;
           setStatus("Evaluation running; reset to stop");
           setTimeout(() => recoverSession(id, true), 1000);
         } else if ((wasRunning || state.timedOut) && state.result) {
+          beginConsoleRun("Recovered evaluation");
           if (state.result.output) append("output", "Output", state.result.output.replace(/\r?\n$/, ""));
           if (state.result.error) {
             append("error", "Error", state.result.error);
+            showErrorLocation(state.result.errorSource, "", null);
             setStatus("Evaluation failed", "error");
           } else {
             if (state.result.result !== null) append("result", "Result", state.result.result);
             setStatus("Ready");
           }
+          endConsoleRun();
         }
       } catch (error) {
         setStatus(`Session status failed: ${error.message}`, "error");
       }
     }
 
-    async function runSubmission(expr, fileContent = null) {
+    async function inspectPause(action) {
+      if (!pause || busy) return;
+      const operationId = pause.operationId;
+      setBusy(true, `Reading ${action}…`);
+      let failed = false;
+      try {
+        const inspection = await post("/api/debug", { sessionId, operationId, action });
+        if (pause?.operationId !== operationId) return;
+        if (inspection.error) throw new Error(inspection.error);
+        debuggerDetails.textContent = inspection.output || "(none available)";
+      } catch (error) {
+        debuggerDetails.textContent = `Could not load ${action}: ${error.message}`;
+        setStatus(`Debugger inspection failed: ${error.message}`, "error");
+        failed = true;
+      } finally {
+        endConsoleRun();
+        setBusy(false);
+        if (!failed && pause) setStatus("Debugger paused");
+      }
+    }
+
+    async function runSubmission(expr, fileContent = null, editorOffset = null) {
+      clearErrorLocation();
+      beginConsoleRun(expr);
       append("prompt", "Input", expr);
       history.push(expr);
       historyIndex = history.length;
@@ -416,6 +900,7 @@ The browser chooses local files; server paths are not accepted by :load.`;
       updateHistoryControls();
       setBusy(true, "Evaluating…");
       let failed = false;
+      let stopped = false;
       try {
         let data;
         const command = expr.split(/\s+/, 1)[0].toLowerCase();
@@ -434,12 +919,13 @@ The browser chooses local files; server paths are not accepted by :load.`;
             setStatus("Debugger paused");
             return;
           }
-          if (![":continue", ":step", ":next", ":quit", ":exit"].includes(command)) {
+          if (![":continue", ":step", ":next", ":stop", ":quit", ":exit"].includes(command)) {
             throw new Error("Evaluation is paused. Use a debugger command or reset the session.");
           }
           clearTimeout(pauseTimer);
-          data = await post("/api/debug", { sessionId, operationId: pause.operationId, action: command === ":quit" || command === ":exit" ? "stop" : command.slice(1) });
-          pause = null;
+          stopped = command === ":stop";
+          data = await post("/api/debug", { sessionId, operationId: pause.operationId, action: [":stop", ":quit", ":exit"].includes(command) ? "stop" : command.slice(1) });
+          clearPause();
           if (command === ":quit" || command === ":exit") {
             data = await post("/api/reset", { sessionId });
             append("output", "Session", "Session ended and reset.");
@@ -453,8 +939,11 @@ The browser chooses local files; server paths are not accepted by :load.`;
         saveSession(data.sessionId);
         if ((command === ":help" || command === ":") && !data.error) append("output", "Help", webHelp);
         else if (data.output) append("output", "Output", data.output.replace(/\r?\n$/, ""));
-        if (data.error) {
+        if (stopped && data.error === "evaluation interrupted by user") {
+          append("output", "Debug", "Evaluation stopped.");
+        } else if (data.error) {
           append("error", "Error", data.error);
+          showErrorLocation(data.errorSource, expr, editorOffset);
           failed = true;
         } else if (data.result !== null && data.result !== undefined) {
           append("result", "Result", data.result);
@@ -468,10 +957,11 @@ The browser chooses local files; server paths are not accepted by :load.`;
         setBusy(false);
         if (failed) setStatus("Evaluation failed", "error");
         else if (pause) setStatus("Debugger paused");
+        else if (stopped) setStatus("Evaluation stopped");
       }
     }
 
-    function submitExpression(value) {
+    function submitExpression(value, editorBaseOffset = null) {
       const expr = value.trim();
       if (!expr || busy) return;
       if (!pause && /^:load(?:\s|$)/i.test(expr)) {
@@ -479,20 +969,37 @@ The browser chooses local files; server paths are not accepted by :load.`;
           append("error", "Error", "Use :load without a path to choose a local file.");
           return;
         }
-        fileInput.value = "";
-        fileInput.click();
+        openFilePicker();
         return;
       }
-      runSubmission(expr);
+      if (!pause && expr.toLowerCase() === ":stop") {
+        append("error", "Error", "There is no paused evaluation to stop.");
+        return;
+      }
+      const leadingWhitespace = value.length - value.trimStart().length;
+      runSubmission(expr, null, editorBaseOffset === null ? null : editorBaseOffset + leadingWhitespace);
     }
+
+    function openFilePicker() {
+      if (busy || pause) return;
+      fileInput.value = "";
+      fileInput.click();
+    }
+
+    loadFileButton.addEventListener("click", openFilePicker);
+    document.getElementById("debug-continue").addEventListener("click", () => submitExpression(":continue"));
+    document.getElementById("debug-step").addEventListener("click", () => submitExpression(":step"));
+    document.getElementById("debug-stop").addEventListener("click", () => submitExpression(":stop"));
+    document.getElementById("debug-locals").addEventListener("click", () => inspectPause("locals"));
+    document.getElementById("debug-backtrace").addEventListener("click", () => inspectPause("backtrace"));
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      submitExpression(code.value);
+      submitExpression(code.value, 0);
     });
 
     runSelection.addEventListener("click", () => {
-      submitExpression(code.value.slice(code.selectionStart, code.selectionEnd));
+      submitExpression(code.value.slice(code.selectionStart, code.selectionEnd), code.selectionStart);
     });
 
     fileInput.addEventListener("change", async () => {
@@ -513,8 +1020,7 @@ The browser chooses local files; server paths are not accepted by :load.`;
       setBusy(true, "Resetting…");
       try {
         const data = await post("/api/reset", { sessionId });
-        clearTimeout(pauseTimer);
-        pause = null;
+        clearPause();
         saveSession(data.sessionId);
         append("output", "Session", "Session reset. Definitions have been cleared.");
       } catch (error) {
@@ -528,50 +1034,142 @@ The browser chooses local files; server paths are not accepted by :load.`;
     });
 
     clear.addEventListener("click", () => {
+      if (busy) return;
       log.replaceChildren();
-      clear.disabled = true;
-      copy.disabled = true;
+      updateConsoleFilter();
+      syncConsoleControls();
     });
 
     copy.addEventListener("click", async () => {
+      if (busy) return;
       try {
-        const text = Array.from(log.children, entry => `${entry.firstChild.textContent}: ${entry.lastChild.textContent}`).join("\n");
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(consoleText(log));
         setStatus("Output copied");
       } catch (error) {
         setStatus(`Copy failed: ${error.message}`, "error");
       }
     });
+    consoleSearch.addEventListener("input", updateConsoleFilter);
 
     previous.addEventListener("click", () => moveHistory(-1));
     next.addEventListener("click", () => moveHistory(1));
     document.querySelectorAll(".example").forEach((example) => {
       example.addEventListener("click", () => {
         if (code.value.trim() && code.value !== example.dataset.code && !confirm("Replace the expression in the editor?")) return;
+        selectedExample?.classList.remove("selected");
+        selectedExample = example;
+        selectedExample.classList.add("selected");
         code.value = example.dataset.code;
         historyIndex = history.length;
         draft = code.value;
+        exampleSelection.textContent = `Selected: ${example.querySelector("strong").textContent}. Expected output: ${example.dataset.output}`;
+        updateExampleControls();
+        clearErrorLocation();
         updateHistoryControls();
         updateEditor();
         code.focus();
       });
     });
 
+    runExample.addEventListener("click", () => {
+      if (!selectedExample || busy) return;
+      const sample = selectedExample.dataset.code;
+      submitExpression(sample, code.value === sample ? 0 : null);
+    });
+
+    copyExample.addEventListener("click", async () => {
+      if (!selectedExample || busy) return;
+      try {
+        await navigator.clipboard.writeText(selectedExample.dataset.code);
+        setStatus("Sample code copied");
+      } catch (error) {
+        setStatus(`Copy failed: ${error.message}`, "error");
+      }
+    });
+
+    function insertIndentedNewline() {
+      const text = code.value;
+      const caret = code.selectionStart;
+      const lineStart = Math.max(text.lastIndexOf("\n", caret - 1), text.lastIndexOf("\r", caret - 1)) + 1;
+      const currentIndent = /^[ \t]*/.exec(text.slice(lineStart, caret))[0];
+      const inCommentOrString = editorAnalysis.tokens.some(token =>
+        (token.type === "comment" || token.type === "string") && caret >= token.start && caret < token.end);
+      const opening = !inCommentOrString
+        ? editorAnalysis.tokens.filter(token => {
+          const character = text[token.start];
+          const match = editorAnalysis.brackets.get(token.start);
+          return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
+        }).at(-1)
+        : null;
+      let indent = currentIndent;
+      if (opening) {
+        const openingLineStart = Math.max(text.lastIndexOf("\n", opening.start - 1), text.lastIndexOf("\r", opening.start - 1)) + 1;
+        const openingIndent = /^[ \t]*/.exec(text.slice(openingLineStart, opening.start))[0] + "  ";
+        if (openingIndent.length > indent.length) indent = openingIndent;
+      }
+      code.setRangeText(`\n${indent}`, code.selectionStart, code.selectionEnd, "end");
+      clearErrorLocation();
+      updateEditor();
+    }
+
     code.addEventListener("keydown", (event) => {
       if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
         event.preventDefault();
         moveHistory(event.key === "ArrowUp" ? -1 : 1);
+      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
+        && (event.key === "(" || event.key === "[" || event.key === '"')) {
+        const start = code.selectionStart;
+        const end = code.selectionEnd;
+        const inCommentOrString = editorAnalysis.tokens.some(token =>
+          (token.type === "comment" || token.type === "string") && start >= token.start && start < token.end);
+        if (!inCommentOrString) {
+          event.preventDefault();
+          const closer = event.key === "(" ? ")" : event.key === "[" ? "]" : '"';
+          const selection = code.value.slice(start, end);
+          code.setRangeText(`${event.key}${selection}${closer}`, start, end, "end");
+          code.setSelectionRange(start + 1, start + 1 + selection.length);
+          clearErrorLocation();
+        }
+      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
+        && (event.key === ")" || event.key === "]" || event.key === '"')
+        && code.selectionStart === code.selectionEnd && code.value[code.selectionStart] === event.key) {
+        event.preventDefault();
+        code.setSelectionRange(code.selectionStart + 1, code.selectionStart + 1);
+      } else if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey
+        && code.selectionStart === code.selectionEnd) {
+        const caret = code.selectionStart;
+        const pairs = { "(": ")", "[": "]", '"': '"' };
+        if (pairs[code.value[caret - 1]] === code.value[caret]) {
+          event.preventDefault();
+          code.setRangeText("", caret - 1, caret + 1, "start");
+          clearErrorLocation();
+        }
       } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         const selection = code.value.slice(code.selectionStart, code.selectionEnd);
-        submitExpression(code.selectionStart === code.selectionEnd ? code.value : selection);
-      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        submitExpression(code.selectionStart === code.selectionEnd ? code.value : selection, code.selectionStart === code.selectionEnd ? 0 : code.selectionStart);
+      } else if (event.key === "Enter" && !event.isComposing) {
         event.preventDefault();
-        form.requestSubmit();
+        if (event.shiftKey) {
+          insertIndentedNewline();
+        } else {
+          const caret = code.selectionStart;
+          const insideIncompleteExpression = editorAnalysis.tokens.some(token => {
+            const character = code.value[token.start];
+            const match = editorAnalysis.brackets.get(token.start);
+            return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
+          });
+          if (insideIncompleteExpression) insertIndentedNewline();
+          else form.requestSubmit();
+        }
       }
     });
 
-    code.addEventListener("input", updateEditor);
+    code.addEventListener("input", () => {
+      editorErrorRange = null;
+      errorLocationStatus.textContent = "";
+      updateEditor();
+    });
     code.addEventListener("scroll", syncEditorScroll);
     document.addEventListener("selectionchange", () => {
       if (document.activeElement === code) updateEditor();

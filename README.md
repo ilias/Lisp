@@ -65,28 +65,40 @@ dotnet run --project Lisp.Web
 
 Then open `http://localhost:5000` (or the port shown at startup).
 
-Enter an expression and press **Enter** to evaluate it; use **Shift+Enter** for a
-new line. The editor highlights Scheme syntax and matching brackets. Select code
-and use **Run selection** or **Ctrl+Enter** (Command+Enter on macOS) to evaluate
-only that selection; with no selection, the shortcut runs the whole expression.
+Enter a complete expression to evaluate it; **Shift+Enter** inserts an indented
+line, and Enter continues an expression with an unmatched opening bracket.
+Brackets and strings auto-pair. The editor highlights Scheme syntax and matching
+brackets, reports the cursor position, and marks source locations for evaluation
+errors. Select code and use **Run selection** or **Ctrl+Enter** (Command+Enter on
+macOS) to evaluate only that selection; with no selection, the shortcut runs the whole expression.
 The editor keeps the expression for further changes, and **Alt+Up/Down**
 or the history buttons recall earlier expressions. Clear output without changing
 definitions, or reset the session to start over. Sessions are shared by tabs in the
 same browser and expire after inactivity.
+At wide desktop sizes, the editor and console appear side by side; use **Stack panels**
+to place the console below the editor. Smaller screens stack them automatically.
 Use **Text size** in the header to scale the interface; the choice is saved in
 the browser. On shorter desktop screens, the console and editor use a more compact
 layout.
 
+Console output is grouped by evaluation, with copy-all and filter actions. The
+console retains a bounded recent history. Examples show expected
+results and can be loaded, run, or copied; the mini-lesson demonstrates defining
+and reusing a function.
+
 Enter `:help` for REPL commands, or use **Help & docs** to browse the bundled
-guides. `:doc NAME`, `:env`, `:expand`, `:time`, `:disasm`, `:stats`,
+guides, with a section list, in-guide search, formatted content, and clickable
+guide links. `:doc NAME`, `:env`, `:expand`, `:time`, `:disasm`, `:stats`,
 `:profile`, `:bench`, and `:history` operate on the current session. Use
-`:load` to choose a local Scheme file; server paths are not accepted. `:quit`
+**Load file** or `:load` to choose a local Scheme file; server paths are not accepted. `:quit`
 and `:exit` start a fresh web session.
 
 For interactive debugging, evaluate `(debug #t)` and set a breakpoint with
-`:break NAME`. At a pause, use `:locals`, `:backtrace`, `:continue`, or `:step`
-(`:next` is an alias). A pause is cancelled after five minutes; resetting the
-session also cancels it.
+`:break NAME`. At a pause, use the on-screen **Continue**, **Step**, **Stop**,
+**Locals**, and **Backtrace** controls, or the equivalent REPL commands. The
+pause countdown shows when it will be cancelled; resetting the session also
+cancels it. The examples include recursion, list filtering, macros, and a
+.NET interop sample; interop runs on the server, so only evaluate code you trust.
 
 ### Run in a container
 
