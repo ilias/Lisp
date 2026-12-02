@@ -12,6 +12,7 @@
     <Content Include="..\init.ss" Link="init.ss" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\lib\*.ss" Link="lib\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Lisp.csproj" />
+    <ProjectReference Include="..\Lisp.Web\Lisp.Web.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">

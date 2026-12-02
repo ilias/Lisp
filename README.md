@@ -65,6 +65,29 @@ dotnet run --project Lisp.Web
 
 Then open `http://localhost:5000` (or the port shown at startup).
 
+Enter an expression and press **Enter** to evaluate it; use **Shift+Enter** for a
+new line. The editor highlights Scheme syntax and matching brackets. Select code
+and use **Run selection** or **Ctrl+Enter** (Command+Enter on macOS) to evaluate
+only that selection; with no selection, the shortcut runs the whole expression.
+The editor keeps the expression for further changes, and **Alt+Up/Down**
+or the history buttons recall earlier expressions. Clear output without changing
+definitions, or reset the session to start over. Sessions are shared by tabs in the
+same browser and expire after inactivity.
+Use **Text size** in the header to scale the interface; the choice is saved in
+the browser. On shorter desktop screens, the console and editor use a more compact
+layout.
+
+Enter `:help` for REPL commands, or use **Help & docs** to browse the bundled
+guides. `:doc NAME`, `:env`, `:expand`, `:time`, `:disasm`, `:stats`,
+`:profile`, `:bench`, and `:history` operate on the current session. Use
+`:load` to choose a local Scheme file; server paths are not accepted. `:quit`
+and `:exit` start a fresh web session.
+
+For interactive debugging, evaluate `(debug #t)` and set a breakpoint with
+`:break NAME`. At a pause, use `:locals`, `:backtrace`, `:continue`, or `:step`
+(`:next` is an alias). A pause is cancelled after five minutes; resetting the
+session also cancels it.
+
 ### Run in a container
 
 ```sh

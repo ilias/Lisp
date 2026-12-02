@@ -108,6 +108,9 @@ public sealed class InterpreterContext
     public bool DebugSingleStep { get; set; }
     public bool DebugPaused { get; set; }
     public bool DebuggerInteractive { get; set; }
+    public TextWriter? DiagnosticOutput { get; set; }
+    public Func<DebuggerPauseException, DebuggerResumeAction>? DebuggerPauseHandler { get; set; }
+    private bool _suppressBreakpoint;
     public bool ShowInputLines { get; set; }
     public bool TraceIndent { get; set; } = true;
     public bool TraceShowCode { get; set; }
@@ -250,20 +253,44 @@ public sealed class InterpreterContext
             || (procedureName?.Contains(bp, StringComparison.OrdinalIgnoreCase) ?? false)
             || (expr.Source?.FormatLocation().Contains(bp, StringComparison.OrdinalIgnoreCase) ?? false));
 
+        if (!shouldPauseByBreakpoint)
+            _suppressBreakpoint = false;
+
         if (DebugSingleStep && DebugEnabled)
         {
             CaptureDebugFrame(procedureName, expr, env);
             DebugSingleStep = false;
             DebugPaused = true;
-            throw new DebuggerPauseException("debugger paused", expr, procedureName, expr.Source, _debugLocals);
+            Pause(expr, procedureName);
+            return;
         }
 
-        if (!shouldPauseByBreakpoint || !DebugEnabled)
+        if (!shouldPauseByBreakpoint || !DebugEnabled || _suppressBreakpoint)
             return;
 
         CaptureDebugFrame(procedureName, expr, env);
         DebugPaused = true;
-        throw new DebuggerPauseException("debugger paused", expr, procedureName, expr.Source, _debugLocals);
+        Pause(expr, procedureName);
+    }
+
+    private void Pause(Expression expr, string? procedureName)
+    {
+        var pause = new DebuggerPauseException("debugger paused", expr, procedureName, expr.Source, _debugLocals);
+        if (DebuggerPauseHandler == null)
+            throw pause;
+
+        try
+        {
+            var action = DebuggerPauseHandler(pause);
+            if (action == DebuggerResumeAction.Stop)
+                throw new UserInterruptException();
+            DebugSingleStep = action == DebuggerResumeAction.Step;
+            _suppressBreakpoint = true;
+        }
+        finally
+        {
+            DebugPaused = false;
+        }
     }
 
     public static void ResetTotals()

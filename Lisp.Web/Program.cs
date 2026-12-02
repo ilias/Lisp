@@ -1,5 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Lisp;
+
+[assembly: InternalsVisibleTo("Lisp.Tests")]
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<LispSessionStore>();
@@ -9,41 +14,93 @@ var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapPost("/api/eval", (EvalRequest request, LispSessionStore store) =>
+app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(request.Code))
         return Results.BadRequest(new { error = "code is required" });
 
     var (sessionId, session) = store.GetOrCreate(request.SessionId);
-    var evalResult = session.Eval(request.Code);
-    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error));
-});
+    var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName);
+    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause));
+}).WithName("Evaluate").WithSummary("Evaluate Scheme code or a REPL command");
+
+app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
+{
+    string[] allowed = ["getting-started", "language", "standard-library", "repl", "examples", "reference", "interop", "embedding", "architecture"];
+    if (!allowed.Contains(name, StringComparer.Ordinal))
+        return Results.NotFound();
+    var path = Path.Combine(AppContext.BaseDirectory, "docs", name + ".md");
+    if (!File.Exists(path))
+        return Results.Problem("Documentation file is unavailable.", statusCode: 500);
+    return Results.Text(await File.ReadAllTextAsync(path, cancellationToken), "text/plain");
+}).WithName("GetDocumentation").WithSummary("Read a bundled documentation guide");
+
+app.MapPost("/api/debug", async (DebugRequest request, LispSessionStore store, CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.OperationId) || string.IsNullOrWhiteSpace(request.Action))
+        return Results.BadRequest(new { error = "sessionId, operationId, and action are required" });
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.BadRequest(new { error = "session not found" });
+    var result = await session.ResumeAsync(request.OperationId, request.Action, cancellationToken, request.Argument);
+    return Results.Ok(new EvalResponse(request.SessionId, result.Result, result.Output, result.Error, result.Pause));
+}).WithName("ResumeDebugger").WithSummary("Resume or stop a paused evaluation");
+
+app.MapPost("/api/debug/state", (ResetRequest request, LispSessionStore store) =>
+{
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.Ok(new DebugState("idle", null, null, false));
+    return Results.Ok(session.GetDebugState());
+}).WithName("GetDebugState").WithSummary("Inspect an existing session's evaluation state");
 
 app.MapPost("/api/reset", (ResetRequest request, LispSessionStore store) =>
 {
     var sessionId = store.Reset(request.SessionId);
     return Results.Ok(new { sessionId });
-});
+}).WithName("ResetSession").WithSummary("Start a fresh interpreter session");
 
 app.Run();
 
 /// <summary>Request payload for evaluating a Scheme expression in a browser session.</summary>
-internal sealed record EvalRequest(string? SessionId, string Code);
+internal sealed record EvalRequest(string? SessionId, string Code, bool IsFile = false, string? FileName = null);
 /// <summary>Request payload for resetting (or creating) a browser session.</summary>
 internal sealed record ResetRequest(string? SessionId);
+/// <summary>Request to resume or stop a paused browser evaluation.</summary>
+internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
-internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error);
+internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause);
+internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
+internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null);
+internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut);
 
 /// <summary>One isolated Scheme runtime bound to a browser session, evaluated one request at a time.</summary>
 internal sealed class LispSession
 {
     private readonly InterpreterHost _host;
     private readonly object _gate = new();
+    private readonly StringWriter _diagnostics = new();
+    private readonly TimeSpan _pauseTimeout;
+    private Execution? _execution;
+    private (string Id, SessionResult Result, bool TimedOut)? _finished;
+
+    private sealed class Execution
+    {
+        public string Id { get; } = Guid.NewGuid().ToString("n");
+        public Channel<SessionResult> Events { get; } = Channel.CreateUnbounded<SessionResult>();
+        public BlockingCollection<DebuggerResumeAction> Actions { get; } = new(1);
+        public CancellationTokenSource Cancellation { get; } = new();
+        public bool Paused { get; set; }
+        public bool TimedOut { get; set; }
+        public DebugPause? Details { get; set; }
+        public long PauseStartTimestamp { get; set; }
+    }
 
     public DateTime LastUsedUtc { get; private set; } = DateTime.UtcNow;
 
-    public LispSession()
+    public LispSession() : this(TimeSpan.FromMinutes(5)) { }
+
+    internal LispSession(TimeSpan pauseTimeout)
     {
+        _pauseTimeout = pauseTimeout;
         _host = new InterpreterHost(new InterpreterHostOptions
         {
             // "core" excludes filesystem/process primitives; still not a hard sandbox since
@@ -52,36 +109,192 @@ internal sealed class LispSession
             InitPath = Path.Combine(AppContext.BaseDirectory, "init.ss"),
             LibraryPaths = [Path.Combine(AppContext.BaseDirectory, "lib")],
             DefaultSourceName = "<web>",
+            DiagnosticOutput = _diagnostics,
+            DebuggerPauseHandler = OnPause,
         });
     }
 
-    public (string? Result, string? Output, string? Error) Eval(string code)
+    public async Task<SessionResult> EvalAsync(string code, bool isFile, CancellationToken cancellationToken, string? fileName = null)
+    {
+        Execution execution;
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return new SessionResult(Error: "An evaluation is already in progress.");
+            _execution = execution = new Execution();
+        }
+
+        _ = Task.Run(() => Run(execution, code, isFile, fileName));
+        return await execution.Events.Reader.ReadAsync(cancellationToken);
+    }
+
+    private void Run(Execution execution, string code, bool isFile, string? fileName)
+    {
+        SessionResult result;
+        try
+        {
+            _host.Runtime.AddSessionHistory(isFile && !string.IsNullOrWhiteSpace(fileName)
+                ? $":load {Path.GetFileName(fileName)}" : code.Trim());
+            _diagnostics.GetStringBuilder().Clear();
+            _host.EvalWithoutDebugger("(set! *OUTPUT* (open-output-string))", "<web-setup>");
+            _diagnostics.GetStringBuilder().Clear();
+            object? value = null;
+            string? error = null;
+            try
+            {
+                var command = code.Trim().Split([' ', '\t', '\r', '\n'], 2)[0].ToLowerInvariant();
+                if (!isFile && command == ":load")
+                    throw new InvalidOperationException("Use :load in the browser to choose a local file.");
+                if (!isFile && command is (":quit" or ":exit"))
+                    throw new InvalidOperationException("Use Reset session to end the web session.");
+                if (!isFile && code.TrimStart().StartsWith(':'))
+                    _host.ExecuteReplCommand(code, execution.Cancellation.Token);
+                else
+                    value = _host.Eval(code, execution.Cancellation.Token, "<web>");
+            }
+            catch (Exception ex)
+            {
+                error = execution.TimedOut ? "Debugger pause timed out after 5 minutes." : ex.Message;
+            }
+
+            if (execution.TimedOut)
+                error = "Debugger pause timed out after 5 minutes.";
+            var diagnostics = _diagnostics.ToString();
+            string? output;
+            try
+            {
+                output = _host.EvalWithoutDebugger("(get-output-string *OUTPUT*)", "<web-setup>") as string;
+            }
+            finally
+            {
+                _host.EvalWithoutDebugger("(set! *OUTPUT* '())", "<web-setup>");
+            }
+            var combined = string.Concat(output, diagnostics);
+            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error);
+        }
+        catch (Exception ex)
+        {
+            result = new SessionResult(Error: ex.Message);
+        }
+        lock (_gate)
+        {
+            if (ReferenceEquals(_execution, execution))
+                _execution = null;
+            _finished = (execution.Id, result, execution.TimedOut);
+            LastUsedUtc = DateTime.UtcNow;
+        }
+        execution.Events.Writer.TryWrite(result);
+        execution.Events.Writer.TryComplete();
+        execution.Actions.Dispose();
+        execution.Cancellation.Dispose();
+    }
+
+    private DebuggerResumeAction OnPause(DebuggerPauseException pause)
+    {
+        Execution execution;
+        lock (_gate)
+        {
+            execution = _execution ?? throw new InvalidOperationException("No active evaluation.");
+            LastUsedUtc = DateTime.UtcNow;
+        }
+        var context = InterpreterContext.RequireCurrent();
+        var details = new DebugPause(execution.Id, pause.ProcedureName ?? "<procedure>", pause.Expression.ToString() ?? "<expression>",
+            pause.Source?.FormatLocation(), pause.Locals.Select(local => $"{local.Name} = {Util.Dump(local.Value)}").ToArray(),
+            context.DebugBacktrace.Select(frame => $"{frame.ProcedureName} :: {frame.Expression} {frame.SourceLocation}").ToArray(),
+            (long)_pauseTimeout.TotalMilliseconds);
+        lock (_gate)
+        {
+            execution.PauseStartTimestamp = Stopwatch.GetTimestamp();
+            execution.Details = details;
+            execution.Paused = true;
+            execution.Events.Writer.TryWrite(new SessionResult(Pause: details));
+        }
+        bool received;
+        DebuggerResumeAction action;
+        try
+        {
+            received = execution.Actions.TryTake(out action, (int)_pauseTimeout.TotalMilliseconds, execution.Cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_gate) execution.Paused = false;
+            throw;
+        }
+        lock (_gate)
+        {
+            execution.Paused = false;
+            if (!received) execution.TimedOut = true;
+        }
+        return received ? action : DebuggerResumeAction.Stop;
+    }
+
+    public async Task<SessionResult> ResumeAsync(string operationId, string action, CancellationToken cancellationToken, string? argument = null)
+    {
+        var normalized = action.ToLowerInvariant();
+        var resume = normalized switch
+        {
+            "continue" => DebuggerResumeAction.Continue,
+            "step" or "next" => DebuggerResumeAction.Step,
+            "stop" => DebuggerResumeAction.Stop,
+            _ => (DebuggerResumeAction?)null
+        };
+        if (resume == null && normalized is not ("locals" or "backtrace" or "break"))
+            return new SessionResult(Error: "Unknown debugger action.");
+        Execution execution;
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution is not { Paused: true } current || current.Id != operationId)
+            {
+                if (_finished is { } finished && finished.Id == operationId)
+                    return finished.Result;
+                return new SessionResult(Error: "Evaluation is not paused.");
+            }
+            execution = current;
+            _host.Runtime.AddSessionHistory(":" + normalized + (string.IsNullOrWhiteSpace(argument) ? "" : " " + argument.Trim()));
+            if (normalized == "break")
+            {
+                using var output = new StringWriter();
+                _host.ConfigureBreakpoints(argument?.Trim() ?? "", output);
+                return new SessionResult(Output: output.ToString());
+            }
+            if (normalized is "locals" or "backtrace")
+            {
+                var lines = normalized == "locals" ? execution.Details!.Locals : execution.Details!.Backtrace;
+                return new SessionResult(Output: lines.Length == 0 ? "(none available)" : string.Join('\n', lines));
+            }
+            execution.Paused = false;
+            while (execution.Events.Reader.TryRead(out _)) { }
+            execution.Actions.Add(resume!.Value);
+        }
+        return await execution.Events.Reader.ReadAsync(cancellationToken);
+    }
+
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            if (_execution is { } execution)
+            {
+                execution.Cancellation.Cancel();
+            }
+        }
+    }
+
+    public DebugState GetDebugState()
     {
         lock (_gate)
         {
             LastUsedUtc = DateTime.UtcNow;
-            try
-            {
-                _host.Eval("(set! *OUTPUT* (open-output-string))", "<web-setup>");
-                object? result;
-                string? error = null;
-                try
+            if (_execution is { Paused: true } paused)
+                return new DebugState("paused", paused.Details! with
                 {
-                    result = _host.Eval(code, "<web>");
-                }
-                catch (Exception ex)
-                {
-                    result = null;
-                    error = ex.Message;
-                }
-
-                var output = _host.Eval("(get-output-string *OUTPUT*)", "<web-setup>") as string;
-                return (result is null ? null : Util.Dump(result), string.IsNullOrEmpty(output) ? null : output, error);
-            }
-            finally
-            {
-                try { _host.Eval("(set! *OUTPUT* '())", "<web-setup>"); } catch { /* best effort restore */ }
-            }
+                    TimeoutMs = Math.Max(0, (long)(_pauseTimeout - Stopwatch.GetElapsedTime(paused.PauseStartTimestamp)).TotalMilliseconds)
+                }, null, false);
+            return _execution != null
+                ? new DebugState("running", null, null, false)
+                : new DebugState("idle", null, _finished?.Result, _finished?.TimedOut ?? false);
         }
     }
 }
@@ -110,21 +323,24 @@ internal sealed class LispSessionStore
 
     public string Reset(string? sessionId)
     {
-        if (!string.IsNullOrEmpty(sessionId))
-            _sessions.TryRemove(sessionId, out _);
+        if (!string.IsNullOrEmpty(sessionId) && _sessions.TryRemove(sessionId, out var session))
+            session.Stop();
 
         var id = Guid.NewGuid().ToString("n");
         _sessions[id] = new LispSession();
         return id;
     }
 
+    public bool TryGet(string? sessionId, out LispSession session)
+        => _sessions.TryGetValue(sessionId ?? "", out session!);
+
     private void EvictIdleSessions()
     {
         var cutoff = DateTime.UtcNow - IdleTimeout;
         foreach (var (id, session) in _sessions)
         {
-            if (session.LastUsedUtc < cutoff)
-                _sessions.TryRemove(id, out _);
+            if (session.LastUsedUtc < cutoff && _sessions.TryRemove(id, out var removed))
+                removed.Stop();
         }
     }
 }

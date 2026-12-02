@@ -21,6 +21,10 @@ public sealed class InterpreterHostOptions
     public TextWriter Output { get; init; } = Console.Out;
     /// <summary>The writer used for host startup errors.</summary>
     public TextWriter Error { get; init; } = Console.Error;
+    /// <summary>Optional per-host destination for interpreter diagnostics.</summary>
+    public TextWriter? DiagnosticOutput { get; init; }
+    /// <summary>Optional in-process handler that resumes a paused evaluation without replaying it.</summary>
+    public Func<DebuggerPauseException, DebuggerResumeAction>? DebuggerPauseHandler { get; init; }
 }
 
 /// <summary>Hosts one isolated, serial-use Scheme runtime for embedding applications.</summary>
@@ -66,6 +70,8 @@ public sealed class InterpreterHost
         ArgumentNullException.ThrowIfNull(options);
         Runtime = new InterpreterRuntime();
         Program = new Program(options.PrimitiveProfile);
+        Program.Context.DiagnosticOutput = options.DiagnosticOutput;
+        Program.Context.DebuggerPauseHandler = options.DebuggerPauseHandler;
         StartupMessagesEnabled = options.StartupMessagesEnabled;
         DefaultSourceName = string.IsNullOrWhiteSpace(options.DefaultSourceName) ? "<host>" : options.DefaultSourceName;
         Output = options.Output ?? Console.Out;
@@ -156,15 +162,22 @@ public sealed class InterpreterHost
 
     /// <summary>Evaluates one Scheme expression and returns its value.</summary>
     public object Eval(string expr, string? sourceName = null)
-        => Eval(expr, CancellationToken.None, sourceName);
+        => Eval(expr, InterpreterContext.CurrentCancellationToken, sourceName);
 
     /// <summary>Evaluates one Scheme expression with cancellation support.</summary>
     public object Eval(string expr, CancellationToken cancellationToken, string? sourceName = null)
+        => EvalCore(expr, cancellationToken, sourceName, true);
+
+    /// <summary>Evaluates setup code without entering the interactive debugger.</summary>
+    public object EvalWithoutDebugger(string expr, string? sourceName = null)
+        => EvalCore(expr, CancellationToken.None, sourceName, false);
+
+    private object EvalCore(string expr, CancellationToken cancellationToken, string? sourceName, bool allowDebugger)
         => WithEvaluationGate(() => WithCurrentContext(() => Runtime.ExecuteWithEvaluationScope(() =>
         {
             var context = Program.Context;
             var previousInteractive = context.DebuggerInteractive;
-            context.DebuggerInteractive = false;
+            context.DebuggerInteractive = allowDebugger && context.DebuggerPauseHandler != null;
             try
             {
                 return (object)EvalWithDebugger(expr, sourceName ?? DefaultSourceName)!;
@@ -185,7 +198,7 @@ public sealed class InterpreterHost
         {
             var context = Program.Context;
             var previousInteractive = context.DebuggerInteractive;
-            context.DebuggerInteractive = false;
+            context.DebuggerInteractive = context.DebuggerPauseHandler != null;
             try
             {
                 return (object)EvalWithDebugger(File.ReadAllText(filePath), filePath)!;
@@ -241,27 +254,27 @@ public sealed class InterpreterHost
 
     public void PrintReplCommandHelp()
     {
-        Console.WriteLine("REPL commands:");
-        Console.WriteLine("  :help                 Show REPL command help");
-        Console.WriteLine("  :env [pattern]        Show functions and macros (optional wildcard filter)");
-        Console.WriteLine("  :doc NAME             Show docs for a symbol");
-        Console.WriteLine("  :expand EXPR          Show macro-expanded form without evaluating it");
-        Console.WriteLine("  :load FILE            Load and evaluate a Scheme source file");
-        Console.WriteLine("  :time EXPR            Evaluate expression and print elapsed time");
-        Console.WriteLine("  :bench [N]            Run the built-in benchmark N times (default 3)");
-        Console.WriteLine("  :stats                Show accumulated runtime stats totals");
-        Console.WriteLine("  :profile [EXPR]       Show accumulated profile totals or profile a supplied expression");
-        Console.WriteLine("  :disasm NAME [MODE]   Disassemble a procedure binding (mode: auto|full|compact)");
-        Console.WriteLine("  :break [NAME]         Add a breakpoint, list breakpoints, or clear them with :break clear");
-        Console.WriteLine("  :continue             Resume after a debugger pause");
-        Console.WriteLine("  :step                 Pause on the next evaluated expression");
-        Console.WriteLine("  :next                 Alias for :step");
-        Console.WriteLine("  :backtrace            Show the current debugger backtrace");
-        Console.WriteLine("  :locals               Show the current frame locals");
-        Console.WriteLine("  :history [N]          Show recent REPL submissions (default 20)");
-        Console.WriteLine("  :history /pattern/   Show matching history entries");
-        Console.WriteLine("  :quit / :exit         Exit the REPL");
-        Console.WriteLine("Ctrl+C while evaluating interrupts; Ctrl+C at prompt exits.");
+        ConsoleOutput.Writer.WriteLine("REPL commands:");
+        ConsoleOutput.Writer.WriteLine("  :help                 Show REPL command help");
+        ConsoleOutput.Writer.WriteLine("  :env [pattern]        Show functions and macros (optional wildcard filter)");
+        ConsoleOutput.Writer.WriteLine("  :doc NAME             Show docs for a symbol");
+        ConsoleOutput.Writer.WriteLine("  :expand EXPR          Show macro-expanded form without evaluating it");
+        ConsoleOutput.Writer.WriteLine("  :load FILE            Load and evaluate a Scheme source file");
+        ConsoleOutput.Writer.WriteLine("  :time EXPR            Evaluate expression and print elapsed time");
+        ConsoleOutput.Writer.WriteLine("  :bench [N]            Run the built-in benchmark N times (default 3)");
+        ConsoleOutput.Writer.WriteLine("  :stats                Show accumulated runtime stats totals");
+        ConsoleOutput.Writer.WriteLine("  :profile [EXPR]       Show accumulated profile totals or profile a supplied expression");
+        ConsoleOutput.Writer.WriteLine("  :disasm NAME [MODE]   Disassemble a procedure binding (mode: auto|full|compact)");
+        ConsoleOutput.Writer.WriteLine("  :break [NAME]         Add a breakpoint, list breakpoints, or clear them with :break clear");
+        ConsoleOutput.Writer.WriteLine("  :continue             Resume after a debugger pause");
+        ConsoleOutput.Writer.WriteLine("  :step                 Pause on the next evaluated expression");
+        ConsoleOutput.Writer.WriteLine("  :next                 Alias for :step");
+        ConsoleOutput.Writer.WriteLine("  :backtrace            Show the current debugger backtrace");
+        ConsoleOutput.Writer.WriteLine("  :locals               Show the current frame locals");
+        ConsoleOutput.Writer.WriteLine("  :history [N]          Show recent REPL submissions (default 20)");
+        ConsoleOutput.Writer.WriteLine("  :history /pattern/   Show matching history entries");
+        ConsoleOutput.Writer.WriteLine("  :quit / :exit         Exit the REPL");
+        ConsoleOutput.Writer.WriteLine("Ctrl+C while evaluating interrupts; Ctrl+C at prompt exits.");
     }
 
     private static string EscapeSchemeString(string text)
@@ -269,6 +282,13 @@ public sealed class InterpreterHost
                .Replace("\"", "\\\"", StringComparison.Ordinal);
 
     internal bool TryHandleReplCommand(string input)
+        => WithCurrentContext(() => HandleReplCommand(input));
+
+    /// <summary>Executes a colon-prefixed REPL command in this host.</summary>
+    public bool ExecuteReplCommand(string input, CancellationToken cancellationToken = default)
+        => WithCurrentContext(() => Runtime.ExecuteWithEvaluationScope(() => HandleReplCommand(input), cancellationToken));
+
+    private bool HandleReplCommand(string input)
     {
         var trimmed = input.Trim();
         if (!trimmed.StartsWith(':'))
@@ -297,22 +317,28 @@ public sealed class InterpreterHost
                 return true;
 
             case "env":
-                PrintResult(arg.Length == 0 ? Eval("(env)", "<repl-command>") : Eval($"(env \"{EscapeSchemeString(arg)}\")", "<repl-command>"));
+                if (Program.Context.DiagnosticOutput == null)
+                    PrintResult(arg.Length == 0 ? Eval("(env)", "<repl-command>") : Eval($"(env \"{EscapeSchemeString(arg)}\")", "<repl-command>"));
+                else
+                    PrintResult(Prim.Env_Prim(arg.Length == 0 ? null : new Pair(arg)));
                 return true;
 
             case "doc":
                 if (arg.Length == 0)
                 {
-                    Console.WriteLine("usage: :doc NAME");
+                    ConsoleOutput.Writer.WriteLine("usage: :doc NAME");
                     return true;
                 }
-                PrintResult(Eval($"(doc '{arg})", "<repl-command>"));
+                if (Program.Context.DiagnosticOutput == null)
+                    PrintResult(Eval($"(doc '{arg})", "<repl-command>"));
+                else
+                    PrintResult(Prim.Doc_Prim(new Pair(Symbol.Create(arg))));
                 return true;
 
             case "expand":
                 if (arg.Length == 0)
                 {
-                    Console.WriteLine("usage: :expand EXPR");
+                    ConsoleOutput.Writer.WriteLine("usage: :expand EXPR");
                     return true;
                 }
                 try
@@ -320,29 +346,29 @@ public sealed class InterpreterHost
                     var expanded = WithCurrentContext(() => Program.Expand(arg, "<repl-command>"));
                     if (expanded == null)
                     {
-                        Console.WriteLine("(no expression)");
+                        ConsoleOutput.Writer.WriteLine("(no expression)");
                         return true;
                     }
 
                     ConsoleOutput.WriteResult(expanded);
-                    Console.WriteLine();
+                    ConsoleOutput.Writer.WriteLine();
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
+                    ConsoleOutput.Writer.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
                 }
                 return true;
 
             case "disasm":
                 if (arg.Length == 0)
                 {
-                    Console.WriteLine("usage: :disasm NAME [auto|full|compact]");
+                    ConsoleOutput.Writer.WriteLine("usage: :disasm NAME [auto|full|compact]");
                     return true;
                 }
                 {
                     var parts = arg.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
                     string targetExpr = arg;
-                    string modeExpr = string.Empty;
+                    string? mode = null;
 
                     if (parts.Length > 1)
                     {
@@ -352,29 +378,35 @@ public sealed class InterpreterHost
                             int modeStart = arg.LastIndexOf(parts[^1], StringComparison.Ordinal);
                             if (modeStart <= 0)
                             {
-                                Console.WriteLine("usage: :disasm NAME [auto|full|compact]");
+                                ConsoleOutput.Writer.WriteLine("usage: :disasm NAME [auto|full|compact]");
                                 return true;
                             }
 
                             targetExpr = arg[..modeStart].TrimEnd();
                             if (targetExpr.Length == 0)
                             {
-                                Console.WriteLine("usage: :disasm NAME [auto|full|compact]");
+                                ConsoleOutput.Writer.WriteLine("usage: :disasm NAME [auto|full|compact]");
                                 return true;
                             }
 
-                            modeExpr = $" '{trailing}";
+                            mode = trailing;
                         }
                     }
 
-                    PrintResult(Eval($"(disasm {targetExpr}{modeExpr})", "<repl-command>"));
+                    if (Program.Context.DiagnosticOutput == null)
+                        PrintResult(Eval($"(disasm {targetExpr}{(mode == null ? "" : $" '{mode}")})", "<repl-command>"));
+                    else
+                    {
+                        var target = Eval(targetExpr, "<repl-command>");
+                        PrintResult(Prim.Disasm_Prim(new Pair(target, mode == null ? null : new Pair(Symbol.Create(mode)))));
+                    }
                 }
                 return true;
 
             case "load":
                 if (arg.Length == 0)
                 {
-                    Console.WriteLine("usage: :load FILE");
+                    ConsoleOutput.Writer.WriteLine("usage: :load FILE");
                     return true;
                 }
                 try
@@ -382,22 +414,22 @@ public sealed class InterpreterHost
                     var path = Path.GetFullPath(arg);
                     if (!File.Exists(path))
                     {
-                        Console.WriteLine($"error: file not found: {arg}");
+                        ConsoleOutput.Writer.WriteLine($"error: file not found: {arg}");
                         return true;
                     }
                     EvalFile(path);
-                    Console.WriteLine($"Loaded '{path}'.");
+                    ConsoleOutput.Writer.WriteLine($"Loaded '{path}'.");
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
+                    ConsoleOutput.Writer.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
                 }
                 return true;
 
             case "time":
                 if (arg.Length == 0)
                 {
-                    Console.WriteLine("usage: :time EXPR");
+                    ConsoleOutput.Writer.WriteLine("usage: :time EXPR");
                     return true;
                 }
                 try
@@ -405,11 +437,11 @@ public sealed class InterpreterHost
                     var sw = Stopwatch.StartNew();
                     PrintResult(Eval(arg, "<repl-command>"));
                     sw.Stop();
-                    Console.WriteLine($"; elapsed {sw.Elapsed.TotalMilliseconds:F3} ms");
+                    ConsoleOutput.Writer.WriteLine($"; elapsed {sw.Elapsed.TotalMilliseconds:F3} ms");
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
+                    ConsoleOutput.Writer.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
                 }
                 return true;
 
@@ -420,7 +452,7 @@ public sealed class InterpreterHost
                     {
                         if (!int.TryParse(arg, out iterations) || iterations < 1)
                         {
-                            Console.WriteLine("usage: :bench [N]");
+                            ConsoleOutput.Writer.WriteLine("usage: :bench [N]");
                             return true;
                         }
                     }
@@ -445,73 +477,53 @@ public sealed class InterpreterHost
                     Program.Profile = true;
                     var result = Eval(arg, "<repl-command>");
                     Program.Profile = false;
-                    Console.WriteLine($"; profile: {arg}");
+                    ConsoleOutput.Writer.WriteLine($"; profile: {arg}");
                     PrintResult(result);
                     Program.PrintProfileTotals();
                 }
                 catch (Exception e)
                 {
                     Program.Profile = false;
-                    Console.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
+                    ConsoleOutput.Writer.WriteLine(ExceptionDisplay.FormatForConsole("error: ", e));
                 }
                 return true;
 
             case "break":
-                {
-                    if (arg.Length == 0)
-                    {
-                        if (Program.Context.Breakpoints.Count == 0)
-                            Console.WriteLine("(no breakpoints)");
-                        else
-                            foreach (var breakpoint in Program.Context.Breakpoints)
-                                Console.WriteLine($"  {breakpoint}");
-                        return true;
-                    }
-
-                    if (arg.Equals("clear", StringComparison.OrdinalIgnoreCase))
-                    {
-                        Program.Context.Breakpoints.Clear();
-                        Console.WriteLine("breakpoints cleared");
-                        return true;
-                    }
-
-                    Program.Context.Breakpoints.Add(arg);
-                    Console.WriteLine($"breakpoint added: {arg}");
-                    return true;
-                }
+                ConfigureBreakpoints(arg, ConsoleOutput.Writer);
+                return true;
 
             case "continue":
                 Program.Context.DebugPaused = false;
                 Program.Context.DebugSingleStep = false;
-                Console.WriteLine("resuming");
+                ConsoleOutput.Writer.WriteLine("resuming");
                 return true;
 
             case "step":
             case "next":
                 Program.Context.DebugSingleStep = true;
                 Program.Context.DebugPaused = false;
-                Console.WriteLine("single-step enabled");
+                ConsoleOutput.Writer.WriteLine("single-step enabled");
                 return true;
 
             case "backtrace":
                 if (Program.Context.DebugBacktrace.Count == 0)
-                    Console.WriteLine("(no active backtrace)");
+                    ConsoleOutput.Writer.WriteLine("(no active backtrace)");
                 else
                     for (int i = 0; i < Program.Context.DebugBacktrace.Count; i++)
                     {
                         var frame = Program.Context.DebugBacktrace[i];
-                        Console.WriteLine($"{i + 1,2}: {frame.ProcedureName} :: {frame.Expression}");
+                        ConsoleOutput.Writer.WriteLine($"{i + 1,2}: {frame.ProcedureName} :: {frame.Expression}");
                         if (!string.IsNullOrWhiteSpace(frame.SourceLocation))
-                            Console.WriteLine($"      at {frame.SourceLocation}");
+                            ConsoleOutput.Writer.WriteLine($"      at {frame.SourceLocation}");
                     }
                 return true;
 
             case "locals":
                 if (Program.Context.DebugLocals.Count == 0)
-                    Console.WriteLine("(no locals available)");
+                    ConsoleOutput.Writer.WriteLine("(no locals available)");
                 else
                     foreach (var local in Program.Context.DebugLocals)
-                        Console.WriteLine($"  {local.Name} = {Util.Dump(local.Value)}");
+                        ConsoleOutput.Writer.WriteLine($"  {local.Name} = {Util.Dump(local.Value)}");
                 return true;
 
             case "history":
@@ -524,13 +536,13 @@ public sealed class InterpreterHost
                         var take = Math.Min(count, Runtime.SessionHistory.Count);
                         if (take == 0)
                         {
-                            Console.WriteLine("(no history for this session)");
+                            ConsoleOutput.Writer.WriteLine("(no history for this session)");
                             return true;
                         }
 
                         int start = Runtime.SessionHistory.Count - take;
                         for (int i = start; i < Runtime.SessionHistory.Count; i++)
-                            Console.WriteLine($"{i + 1,4}: {Runtime.SessionHistory[i]}");
+                            ConsoleOutput.Writer.WriteLine($"{i + 1,4}: {Runtime.SessionHistory[i]}");
                         return true;
                     }
 
@@ -540,42 +552,44 @@ public sealed class InterpreterHost
                         var take = Math.Min(count, Runtime.SessionHistory.Count);
                         if (take == 0)
                         {
-                            Console.WriteLine("(no history for this session)");
+                            ConsoleOutput.Writer.WriteLine("(no history for this session)");
                             return true;
                         }
 
                         int start = Runtime.SessionHistory.Count - take;
                         for (int i = start; i < Runtime.SessionHistory.Count; i++)
-                            Console.WriteLine($"{i + 1,4}: {Runtime.SessionHistory[i]}");
+                            ConsoleOutput.Writer.WriteLine($"{i + 1,4}: {Runtime.SessionHistory[i]}");
                         return true;
                     }
 
                     var pattern = arg.Trim();
                     if (pattern.Length == 0)
                     {
-                        Console.WriteLine("usage: :history [N] | :history /pattern/");
+                        ConsoleOutput.Writer.WriteLine("usage: :history [N] | :history /pattern/");
                         return true;
                     }
 
-                    var regex = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                    if (pattern.Length >= 2 && pattern.StartsWith('/') && pattern.EndsWith('/'))
+                        pattern = pattern[1..^1];
+                    var regex = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
                     bool found = false;
                     for (int i = 0; i < Runtime.SessionHistory.Count; i++)
                     {
                         var entry = Runtime.SessionHistory[i];
                         if (regex.IsMatch(entry))
                         {
-                            Console.WriteLine($"{i + 1,4}: {entry}");
+                            ConsoleOutput.Writer.WriteLine($"{i + 1,4}: {entry}");
                             found = true;
                         }
                     }
 
                     if (!found)
-                        Console.WriteLine("(no matching history entries)");
+                        ConsoleOutput.Writer.WriteLine("(no matching history entries)");
                     return true;
                 }
 
             default:
-                Console.WriteLine($"unknown REPL command ':{command}'. Try :help");
+                ConsoleOutput.Writer.WriteLine($"unknown REPL command ':{command}'. Try :help");
                 return true;
         }
     }
@@ -588,6 +602,7 @@ public sealed class InterpreterHost
             {
                 return Program.Eval(expr, sourceName);
             }
+
             catch (DebuggerPauseException pause)
             {
                 if (!HandleDebuggerPause(pause))
@@ -596,18 +611,41 @@ public sealed class InterpreterHost
         }
     }
 
+    /// <summary>Lists, adds, or clears breakpoints for this host.</summary>
+    public void ConfigureBreakpoints(string argument, TextWriter output)
+    {
+        if (argument.Length == 0)
+        {
+            if (Program.Context.Breakpoints.Count == 0)
+                output.WriteLine("(no breakpoints)");
+            else
+                foreach (var breakpoint in Program.Context.Breakpoints)
+                    output.WriteLine($"  {breakpoint}");
+        }
+        else if (argument.Equals("clear", StringComparison.OrdinalIgnoreCase))
+        {
+            Program.Context.Breakpoints.Clear();
+            output.WriteLine("breakpoints cleared");
+        }
+        else
+        {
+            Program.Context.Breakpoints.Add(argument);
+            output.WriteLine($"breakpoint added: {argument}");
+        }
+    }
+
     private bool HandleDebuggerPause(DebuggerPauseException pause)
     {
         var context = Program.Context;
-        Console.WriteLine("[debug] paused");
-        Console.WriteLine($"  procedure: {pause.ProcedureName ?? "<procedure>"}");
-        Console.WriteLine($"  source: {pause.Source?.FormatLocation() ?? "<unknown>"}");
-        Console.WriteLine($"  expr: {pause.Expression}");
+        ConsoleOutput.Writer.WriteLine("[debug] paused");
+        ConsoleOutput.Writer.WriteLine($"  procedure: {pause.ProcedureName ?? "<procedure>"}");
+        ConsoleOutput.Writer.WriteLine($"  source: {pause.Source?.FormatLocation() ?? "<unknown>"}");
+        ConsoleOutput.Writer.WriteLine($"  expr: {pause.Expression}");
         if (pause.Locals.Count > 0)
         {
-            Console.WriteLine("  locals:");
+            ConsoleOutput.Writer.WriteLine("  locals:");
             foreach (var local in pause.Locals)
-                Console.WriteLine($"    {local.Name} = {Util.Dump(local.Value)}");
+                ConsoleOutput.Writer.WriteLine($"    {local.Name} = {Util.Dump(local.Value)}");
         }
 
         while (true)
@@ -655,23 +693,23 @@ public sealed class InterpreterHost
                 case "backtrace":
                 case "bt":
                     if (context.DebugBacktrace.Count == 0)
-                        Console.WriteLine("(no active backtrace)");
+                        ConsoleOutput.Writer.WriteLine("(no active backtrace)");
                     else
                         for (int i = 0; i < context.DebugBacktrace.Count; i++)
                         {
                             var frame = context.DebugBacktrace[i];
-                            Console.WriteLine($"{i + 1,2}: {frame.ProcedureName} :: {frame.Expression}");
+                            ConsoleOutput.Writer.WriteLine($"{i + 1,2}: {frame.ProcedureName} :: {frame.Expression}");
                             if (!string.IsNullOrWhiteSpace(frame.SourceLocation))
-                                Console.WriteLine($"      at {frame.SourceLocation}");
+                                ConsoleOutput.Writer.WriteLine($"      at {frame.SourceLocation}");
                         }
                     break;
                 case "locals":
                 case "l":
                     if (context.DebugLocals.Count == 0)
-                        Console.WriteLine("(no locals available)");
+                        ConsoleOutput.Writer.WriteLine("(no locals available)");
                     else
                         foreach (var local in context.DebugLocals)
-                            Console.WriteLine($"  {local.Name} = {Util.Dump(local.Value)}");
+                            ConsoleOutput.Writer.WriteLine($"  {local.Name} = {Util.Dump(local.Value)}");
                     break;
                 case "quit":
                 case "q":
@@ -679,7 +717,7 @@ public sealed class InterpreterHost
                     context.DebugSingleStep = false;
                     return false;
                 default:
-                    Console.WriteLine("unknown debugger command. Try: continue, step, next, backtrace, locals, or :help");
+                    ConsoleOutput.Writer.WriteLine("unknown debugger command. Try: continue, step, next, backtrace, locals, or :help");
                     break;
             }
         }
@@ -690,7 +728,7 @@ public sealed class InterpreterHost
         if (result == null)
             return;
         ConsoleOutput.WriteResult(result);
-        Console.WriteLine();
+        ConsoleOutput.Writer.WriteLine();
     }
 
     private void RunBenchmark(int iterations)
@@ -702,7 +740,7 @@ public sealed class InterpreterHost
             (Name: "string-join", Expression: "(let loop ((i 0) (acc \"\")) (if (= i 2000) acc (loop (+ i 1) (string-append acc \"x\"))))"),
         };
 
-        Console.WriteLine($"Benchmark ({iterations} iterations each):");
+        ConsoleOutput.Writer.WriteLine($"Benchmark ({iterations} iterations each):");
         foreach (var benchmarkCase in cases)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -713,7 +751,7 @@ public sealed class InterpreterHost
             }
             stopwatch.Stop();
             double avgMs = stopwatch.Elapsed.TotalMilliseconds / iterations;
-            Console.WriteLine($"  {benchmarkCase.Name,-12} {stopwatch.Elapsed.TotalMilliseconds:F3} ms total / {avgMs:F3} ms avg");
+            ConsoleOutput.Writer.WriteLine($"  {benchmarkCase.Name,-12} {stopwatch.Elapsed.TotalMilliseconds:F3} ms total / {avgMs:F3} ms avg");
         }
     }
 }

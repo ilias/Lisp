@@ -1,170 +1,588 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Lisp Lab | REPL</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lisp Lab | Interactive Scheme</title>
 <style>
-  :root { color-scheme: dark; --ink: #e7edf2; --muted: #8b9aa5; --panel: #172329; --panel-soft: #1c2b31; --line: #2d4148; --accent: #f0b35b; --accent-strong: #f6c978; --green: #9bd6a4; --blue: #9dd7e8; --danger: #f28b82; }
+  :root { color-scheme: dark; font-size: var(--ui-scale, 100%); --bg: #0c1419; --panel: #151f27; --panel-alt: #1a2831; --line: #30424a; --text: #edf2ef; --muted: #a7b6b9; --accent: #f3bb6a; --blue: #a9d8de; --green: #a6d9b4; --red: #ffaaa1; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace; background: #0e171b; color: var(--ink); display: flex; flex-direction: column; }
-  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .3; background: linear-gradient(120deg, rgba(240,179,91,.08), transparent 38%), repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.012) 4px); }
-  header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid var(--line); background: rgba(14,23,27,.88); }
-  .brand { display: flex; align-items: center; gap: .8rem; }
-  .mark { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; border: 1px solid rgba(240,179,91,.6); color: var(--accent-strong); font-size: 1.2rem; box-shadow: 3px 3px 0 rgba(240,179,91,.18); }
-  h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(1.25rem, 2vw, 1.65rem); letter-spacing: .02em; }
-  .eyebrow { margin: .15rem 0 0; color: var(--muted); font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; }
-  button { font: inherit; cursor: pointer; }
-  #reset { padding: .55rem .8rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 3px; }
-  #reset:hover { border-color: var(--accent); color: var(--accent-strong); }
-  main { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem); gap: clamp(1rem, 4vw, 3rem); width: min(1200px, 100%); margin: 0 auto; padding: clamp(1.25rem, 5vw, 3rem) clamp(1rem, 4vw, 3rem); flex: 1; }
-  .workspace { min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-  .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
-  .section-heading h2 { margin: 0; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-  #status { color: var(--green); font-size: .72rem; }
-  #log { flex: 1; min-height: 20rem; overflow-y: auto; padding: 1.1rem; border: 1px solid var(--line); border-radius: 5px; background: rgba(23,35,41,.82); box-shadow: 0 18px 50px rgba(0,0,0,.16); white-space: pre-wrap; word-break: break-word; }
-  #log:empty::before { content: "Your session is ready. Evaluate an expression to begin."; display: block; color: var(--muted); font-size: .9rem; }
-  .entry { margin-bottom: 1rem; padding-left: .8rem; border-left: 2px solid var(--line); line-height: 1.55; }
-  .prompt { color: var(--accent-strong); border-left-color: var(--accent); }
-  .output { color: var(--blue); }
-  .result { color: var(--ink); }
-  .error { color: var(--danger); border-left-color: var(--danger); }
-  form { display: flex; align-items: flex-end; margin-top: .8rem; gap: .65rem; }
-  #code { flex: 1; resize: vertical; min-height: 3.1rem; max-height: 12rem; background: var(--panel-soft); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: .8rem; outline: none; font: inherit; font-size: .9rem; line-height: 1.45; }
-  #code:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(240,179,91,.12); }
-  #code::placeholder { color: #63757d; }
-  button[type=submit] { display: flex; align-items: center; gap: .45rem; padding: .8rem 1rem; color: #162126; background: var(--accent); border: 0; border-radius: 3px; font-weight: 700; }
-  button[type=submit]:hover { background: var(--accent-strong); }
-  button:disabled { cursor: wait; opacity: .65; }
-  .hint { margin: .55rem 0 0; color: var(--muted); font-size: .7rem; }
-  aside { padding-top: 2.2rem; }
-  .side-block { padding: 1rem 0 1.3rem; border-top: 1px solid var(--line); }
-  .side-block:first-child { padding-top: 0; border-top: 0; }
-  .side-block h2 { margin: 0 0 .7rem; color: var(--accent-strong); font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; }
-  .side-block p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.65; }
-  .examples { display: grid; gap: .45rem; }
-  .example { width: 100%; padding: .6rem .7rem; text-align: left; color: var(--blue); background: var(--panel); border: 1px solid var(--line); border-radius: 3px; font-size: .76rem; }
-  .example:hover { border-color: var(--accent); color: var(--accent-strong); }
-  .session-id { display: block; margin-top: .7rem; color: #61737a; font-size: .65rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @media (max-width: 760px) { header { padding: .8rem 1rem; } main { display: block; padding: 1.3rem 1rem 2rem; } aside { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; padding-top: 1.8rem; } .side-block:first-child { grid-column: 1 / -1; } #log { min-height: 16rem; } }
-  @media (max-width: 480px) { .eyebrow { display: none; } aside { display: block; } .side-block { margin-top: 1.4rem; } form { flex-direction: column; align-items: stretch; } button[type=submit] { justify-content: center; } }
+  body { margin: 0; min-height: 100vh; color: var(--text); background: radial-gradient(ellipse at 18% 0%, #23332f 0, transparent 38%), var(--bg); font: .9375rem/1.5 system-ui, sans-serif; }
+  button, textarea, select { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:disabled { cursor: not-allowed; opacity: .48; }
+  header { border-bottom: 1px solid var(--line); background: #101a20e8; }
+  .header-inner { max-width: 1440px; margin: auto; padding: 1rem clamp(1rem, 3vw, 2.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .brand { display: flex; align-items: center; gap: .85rem; }
+  .mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid #ad8653; border-radius: .6rem; color: var(--accent); background: #322c23; font: 1.6rem Georgia, serif; }
+  h1 { margin: 0; font: 700 1.35rem/1.1 Georgia, serif; letter-spacing: .01em; }
+  .brand p { margin: .25rem 0 0; color: var(--muted); font-size: .75rem; }
+  .header-actions, .actions, .panel-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .font-control { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; }
+  .font-control select { border: 1px solid var(--line); border-radius: .45rem; padding: .5rem; color: var(--text); background: #1a2931; }
+  .button { border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: #1a2931; padding: .55rem .8rem; font-size: .8rem; font-weight: 600; }
+  .button:hover:not(:disabled) { border-color: #9aafac; background: #243740; }
+  .button.primary { color: #172019; background: var(--accent); border-color: var(--accent); padding-inline: 1.15rem; }
+  .button.primary:hover:not(:disabled) { background: #ffd393; }
+  main { max-width: 1440px; margin: auto; padding: clamp(1.25rem, 3vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.5rem; }
+  .workspace, aside { min-width: 0; }
+  .intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.2rem; }
+  .kicker { margin: 0 0 .35rem; color: var(--accent); font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .intro p:last-child { margin: .45rem 0 0; color: var(--muted); font-size: .85rem; }
+  #status { color: var(--green); font-size: .75rem; white-space: nowrap; }
+  #status[data-state="error"] { color: var(--red); }
+  .panel { overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); box-shadow: 0 12px 40px #0002; }
+  .panel + .panel { margin-top: 1rem; }
+  .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+  .panel-title { display: flex; align-items: center; gap: .65rem; }
+  .panel-title h3, aside h2 { margin: 0; font-size: .85rem; }
+  .panel-title span, .meta { color: var(--muted); font-size: .72rem; }
+  #log { height: clamp(16rem, 36vh, 28rem); overflow: auto; padding: 1rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+  #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
+  .entry { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .75rem; padding: .35rem 0; }
+  .entry + .prompt { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+  .entry-label { color: var(--muted); font: 700 .65rem/2 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .entry-text { white-space: pre-wrap; }
+  .prompt .entry-text { color: var(--accent); }
+  .output .entry-text { color: var(--blue); }
+  .error .entry-text { color: var(--red); }
+  .editor-wrap { padding: 1rem; }
+  .code-wrap { position: relative; border-radius: .4rem; background: #0e191f; }
+  #code, #highlight { margin: 0; border: 1px solid transparent; padding: .9rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
+  #code { position: relative; display: block; width: 100%; min-height: 9rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
+  #highlight { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--text); pointer-events: none; }
+  .highlighting #code { color: transparent; caret-color: var(--text); }
+  .highlighting #code::selection { color: var(--text); background: #4a6573; }
+  .syntax-keyword, .syntax-command { color: #f3bb6a; }
+  .syntax-string { color: #a6d9b4; }
+  .syntax-comment { color: #a7b6b9; }
+  .syntax-literal { color: #a9d8de; }
+  .bracket-match { color: #fff; background: #536d59; border-radius: 2px; }
+  .bracket-unmatched { color: #fff; background: #9c4a46; border-radius: 2px; }
+  #code::placeholder { color: #819395; }
+  .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .8rem; }
+  .hint { margin: .65rem 0 0; color: var(--muted); font-size: .73rem; }
+  #paren-status { color: var(--muted); font-size: .73rem; }
+  #paren-status[data-unmatched="true"] { color: var(--red); }
+  kbd { color: var(--text); font: inherit; }
+  aside { display: grid; align-content: start; gap: 1rem; }
+  .side-card { padding: 1.1rem; border: 1px solid var(--line); border-radius: .65rem; background: #151f27d9; }
+  aside h2 { margin-bottom: .45rem; }
+  aside p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.6; }
+  .examples { display: grid; gap: .5rem; margin-top: .9rem; }
+  .example { display: block; width: 100%; text-align: left; padding: .7rem; border: 1px solid var(--line); border-radius: .4rem; background: #1a2931; color: var(--text); }
+  .example:hover { border-color: var(--accent); }
+  .example strong { display: block; font-size: .78rem; }
+  .example code { display: block; margin-top: .2rem; color: var(--blue); font-size: .7rem; overflow-wrap: anywhere; }
+  .session-id { display: block; margin-top: .7rem; color: var(--accent); font: .7rem "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+  dialog { width: min(60rem, 95vw); max-height: 85vh; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: #000a; }
+  .docs-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  .docs-header h2 { margin: 0; font-size: 1.1rem; }
+  .docs-header select { max-width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--panel-alt); }
+  #docs-content { overflow: auto; max-height: 65vh; white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
+  @media (min-width: 901px) and (max-height: 900px) {
+    .header-inner { padding-block: .65rem; }
+    main { padding-block: .9rem; }
+    .intro { margin-bottom: .6rem; }
+    .panel + .panel { margin-top: .7rem; }
+    .panel-header { padding-block: .55rem; }
+    #log { height: clamp(7rem, calc(100vh - 36rem), 20rem); }
+    .editor-wrap { padding: .7rem; }
+    #code { height: 7rem; min-height: 6rem; }
+    .editor-footer { margin-top: .5rem; }
+    .hint { margin-top: .4rem; }
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .brand p { display: none; } .intro { align-items: start; flex-direction: column; } aside { grid-template-columns: 1fr; } .entry { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; } .panel-actions .button { padding: .45rem .6rem; } }
+  @media (forced-colors: active) { #highlight { display: none; } .highlighting #code { color: CanvasText; caret-color: auto; } }
 </style>
 </head>
 <body>
   <header>
-    <div class="brand">
-      <div class="mark">λ</div>
-      <div><h1>Lisp Lab</h1><p class="eyebrow">A small room for big expressions</p></div>
+    <div class="header-inner">
+      <div class="brand"><div class="mark" aria-hidden="true">λ</div><div><h1>Lisp Lab</h1><p>An interactive Scheme workspace</p></div></div>
+      <div class="header-actions">
+        <label class="font-control" for="font-size">Text size
+          <select id="font-size">
+            <option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="115">115%</option><option value="125">125%</option><option value="150">150%</option>
+          </select>
+        </label>
+        <button class="button" id="open-docs" type="button">Help &amp; docs</button>
+        <button class="button" id="reset" type="button">Reset session</button>
+      </div>
     </div>
-    <button id="reset" type="button">Reset session</button>
   </header>
   <main>
-    <section class="workspace" aria-labelledby="workspace-title">
-      <div class="section-heading"><h2 id="workspace-title">Workspace</h2><span id="status">Ready</span></div>
-      <div id="log" aria-live="polite"></div>
-      <form id="form">
-        <textarea id="code" autocomplete="off" rows="1" placeholder="Try (+ 1 2)" autofocus></textarea>
-        <button type="submit"><span>Evaluate</span><span aria-hidden="true">↵</span></button>
+    <section class="workspace" aria-label="Workspace">
+      <div class="intro">
+        <div><p class="kicker">Your playground</p><p>Write, evaluate, and build on your ideas one expression at a time.</p></div>
+        <span id="status" role="status">Ready</span>
+      </div>
+      <section class="panel" aria-labelledby="console-title">
+        <div class="panel-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button></div></div>
+        <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
+      </section>
+      <form class="panel" id="form">
+        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button></div></div>
+        <div class="editor-wrap">
+          <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" autofocus></textarea></div>
+          <div class="editor-footer"><div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button></div><span id="paren-status" aria-live="polite"></span></div>
+          <p class="hint" id="editor-hint"><kbd>Enter</kbd> to run · <kbd>Shift + Enter</kbd> for a new line · <kbd>Ctrl/⌘ + Enter</kbd> to run selection · <kbd>Alt + ↑/↓</kbd> for history · Try <kbd>:help</kbd></p>
+          <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
+        </div>
       </form>
-      <p class="hint">Enter to evaluate · Shift + Enter for a new line</p>
     </section>
-    <aside>
-      <div class="side-block"><h2>Start here</h2><p>Explore the language interactively. Values and printed output stay in your private browser session.</p></div>
-      <div class="side-block"><h2>Examples</h2><div class="examples">
-        <button class="example" type="button" data-code="(+ 1 2 3)">(+ 1 2 3)</button>
-        <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))">Square a list</button>
-        <button class="example" type="button" data-code="(define greeting \"hello, lisp\") greeting">Define a value</button>
-      </div></div>
-      <div class="side-block"><h2>Session</h2><p>State is retained while you work and isolated from other browser sessions.</p><span class="session-id" id="session-label">new session</span></div>
+    <aside aria-label="Getting started">
+      <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose an example to put it in the editor, then run it.</p><div class="examples">
+        <button class="example" type="button" data-code="(+ 1 2 3)"><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code></button>
+        <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))"><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code></button>
+        <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting"><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code></button>
+      </div></section>
+      <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions expire after inactivity and are shared by tabs in this browser.</p><span class="session-id" id="session-label">New session</span></section>
     </aside>
   </main>
-  <script>
+  <dialog id="docs-dialog" aria-labelledby="docs-title">
+    <div class="docs-header">
+      <h2 id="docs-title">Help &amp; documentation</h2>
+      <label>Guide <select id="docs-select"><option value="help">Web REPL help</option><option value="getting-started">Getting started</option><option value="language">Language</option><option value="standard-library">Standard library</option><option value="repl">REPL</option><option value="examples">Examples</option><option value="reference">Reference</option><option value="interop">Interop</option><option value="embedding">Embedding</option><option value="architecture">Architecture</option></select></label>
+      <button class="button" id="close-docs" type="button">Close</button>
+    </div>
+    <pre id="docs-content"></pre>
+  </dialog>
+  <script type="module">
+    import { analyzeScheme, bracketAtCaret } from "./editor.mjs";
+
     let sessionId = localStorage.getItem("lisp-session-id") || null;
+    let busy = false;
+    const history = [];
+    let historyIndex = 0;
+    let draft = "";
     const log = document.getElementById("log");
     const form = document.getElementById("form");
     const code = document.getElementById("code");
+    const codeWrap = document.getElementById("code-wrap");
+    const highlight = document.getElementById("highlight");
+    const parenStatus = document.getElementById("paren-status");
+    const runSelection = document.getElementById("run-selection");
     const status = document.getElementById("status");
     const sessionLabel = document.getElementById("session-label");
     const submit = form.querySelector("button[type=submit]");
+    const reset = document.getElementById("reset");
+    const clear = document.getElementById("clear");
+    const copy = document.getElementById("copy");
+    const previous = document.getElementById("previous");
+    const next = document.getElementById("next");
+    const fontSize = document.getElementById("font-size");
+    const fileInput = document.getElementById("load-file");
+    const docsDialog = document.getElementById("docs-dialog");
+    const docsSelect = document.getElementById("docs-select");
+    const docsContent = document.getElementById("docs-content");
+    let pause = null;
+    let pauseTimer = null;
+    let pauseExpires = 0;
+    let analyzedText = null;
+    let editorAnalysis;
+    const webHelp = `Enter Scheme expressions or REPL commands in the editor.
+
+:help                 Show the command list in the console
+:doc NAME             Show documentation for a symbol
+:env [pattern]        List functions and macros
+:expand EXPR          Expand a macro
+:time EXPR            Evaluate and time an expression
+:disasm NAME [MODE]   Show bytecode
+:bench [N]            Run the built-in benchmark
+:stats / :profile     Show runtime statistics or profile an expression
+:history [N|/pattern/] Show session history
+:load                 Choose and evaluate a local file
+:break [NAME|clear]   Manage breakpoints
+:continue / :step / :next   Resume a paused evaluation
+:backtrace / :locals  Inspect a paused evaluation
+:quit / :exit         Reset the web session
+
+To debug, enable (debug #t), then set a breakpoint with :break NAME.
+Paused evaluations are cancelled after 5 minutes. Reset also stops a pause.
+The browser chooses local files; server paths are not accepted by :load.`;
+
+    async function showDocs() {
+      const selected = docsSelect.value;
+      if (selected === "help") {
+        docsContent.textContent = webHelp;
+        return;
+      }
+      docsContent.textContent = "Loading…";
+      try {
+        const response = await fetch(`/api/docs/${encodeURIComponent(selected)}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const text = await response.text();
+        if (docsSelect.value === selected) docsContent.textContent = text;
+      } catch (error) {
+        if (docsSelect.value === selected) docsContent.textContent = `Could not load documentation: ${error.message}`;
+      }
+    }
+
+    document.getElementById("open-docs").addEventListener("click", () => { docsDialog.showModal(); showDocs(); });
+    document.getElementById("close-docs").addEventListener("click", () => docsDialog.close());
+    docsSelect.addEventListener("change", showDocs);
+
+    const savedFontSize = localStorage.getItem("lisp-font-size");
+    if (Array.from(fontSize.options).some(option => option.value === savedFontSize)) {
+      fontSize.value = savedFontSize;
+    }
+    document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
+    fontSize.addEventListener("change", () => {
+      document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
+      try {
+        localStorage.setItem("lisp-font-size", fontSize.value);
+      } catch (error) {
+        setStatus(`Could not save text size: ${error.message}`, "error");
+      }
+    });
 
     function updateSessionLabel() {
-      sessionLabel.textContent = sessionId ? `session ${sessionId.slice(0, 8)}` : "new session";
+      sessionLabel.textContent = sessionId ? `Session ${sessionId.slice(0, 8)}` : "New session";
     }
 
-    function setBusy(busy) {
-      submit.disabled = busy;
-      status.textContent = busy ? "Evaluating..." : "Ready";
+    function setStatus(message, state = "ready") {
+      status.textContent = message;
+      status.dataset.state = state;
     }
 
-    function append(className, text) {
-      const div = document.createElement("div");
-      div.className = "entry " + className;
-      div.textContent = text;
-      log.appendChild(div);
+    function setBusy(value, message = "Ready") {
+      busy = value;
+      submit.disabled = value;
+      reset.disabled = value;
+      updateEditor();
+      setStatus(message);
+    }
+
+    function syncEditorScroll() {
+      highlight.scrollTop = code.scrollTop;
+      highlight.scrollLeft = code.scrollLeft;
+    }
+
+    function updateEditor() {
+      const text = code.value;
+      if (text !== analyzedText) {
+        editorAnalysis = analyzeScheme(text);
+        analyzedText = text;
+      }
+      const selected = code.selectionStart !== code.selectionEnd;
+      const bracket = bracketAtCaret(editorAnalysis, code.selectionStart, selected);
+      const fragment = document.createDocumentFragment();
+      for (const token of editorAnalysis.tokens) {
+        const content = text.slice(token.start, token.end);
+        const classes = [];
+        if (token.type) classes.push(`syntax-${token.type}`);
+        if (bracket && (token.start === bracket.position || token.start === bracket.match)) {
+          classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
+        }
+        if (classes.length) {
+          const span = document.createElement("span");
+          span.className = classes.join(" ");
+          span.textContent = content;
+          fragment.appendChild(span);
+        } else {
+          fragment.appendChild(document.createTextNode(content));
+        }
+      }
+      if (text.endsWith("\n")) fragment.appendChild(document.createTextNode(" "));
+      highlight.replaceChildren(fragment);
+      parenStatus.textContent = bracket ? (bracket.match === null ? "Unmatched bracket" : "Matching brackets") : "";
+      parenStatus.dataset.unmatched = String(bracket?.match === null);
+      runSelection.disabled = busy || !text.slice(code.selectionStart, code.selectionEnd).trim();
+      syncEditorScroll();
+    }
+
+    function resizeHighlight() {
+      const style = getComputedStyle(code);
+      highlight.style.width = `${code.clientWidth + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)}px`;
+      syncEditorScroll();
+    }
+
+    function updateHistoryControls() {
+      previous.disabled = historyIndex === 0;
+      next.disabled = historyIndex === history.length;
+    }
+
+    function moveHistory(direction) {
+      if (direction < 0 && historyIndex === history.length) draft = code.value;
+      const index = Math.max(0, Math.min(history.length, historyIndex + direction));
+      if (index === historyIndex) return;
+      historyIndex = index;
+      code.value = index === history.length ? draft : history[index];
+      updateHistoryControls();
+      updateEditor();
+      code.focus();
+    }
+
+    function append(className, label, text) {
+      const entry = document.createElement("div");
+      entry.className = "entry " + className;
+      const heading = document.createElement("span");
+      heading.className = "entry-label";
+      heading.textContent = label;
+      const content = document.createElement("span");
+      content.className = "entry-text";
+      content.textContent = text;
+      entry.append(heading, content);
+      log.appendChild(entry);
       log.scrollTop = log.scrollHeight;
+      clear.disabled = false;
+      copy.disabled = false;
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const expr = code.value.trim();
-      if (!expr) return;
-      append("prompt", "> " + expr);
-      code.value = "";
-      setBusy(true);
+    async function post(url, body) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }
 
+    function saveSession(id) {
+      sessionId = id;
+      localStorage.setItem("lisp-session-id", id);
+      updateSessionLabel();
+    }
+
+    function showPause(details) {
+      pause = details;
+      append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse :continue, :step, :next, :backtrace, :locals, or :quit.`);
+      setStatus("Debugger paused");
+      pauseExpires = Date.now() + details.timeoutMs;
+      schedulePauseTimeout(details);
+    }
+
+    function schedulePauseTimeout(details) {
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(async () => {
+        if (!pause || pause.operationId !== details.operationId) return;
+        if (busy) {
+          schedulePauseTimeout(details);
+          return;
+        }
+        try {
+          const data = await post("/api/debug", { sessionId, operationId: details.operationId, action: "stop" });
+          if (!pause || pause.operationId !== details.operationId) return;
+          pause = null;
+          if (data.output) append("output", "Output", data.output.replace(/\r?\n$/, ""));
+          append("error", "Error", data.error || "Debugger pause timed out.");
+          setStatus("Evaluation failed", "error");
+        } catch (error) {
+          setStatus(`Debugger status failed: ${error.message}`, "error");
+          if (pause && pause.operationId === details.operationId) schedulePauseTimeout(details);
+        }
+      }, Math.max(5000, pauseExpires - Date.now() + 1000));
+    }
+
+    async function recoverSession(id, wasRunning = false) {
+      if (!id || id !== sessionId || pause) return;
+      if (busy) {
+        setTimeout(() => recoverSession(id, wasRunning), 1000);
+        return;
+      }
       try {
-        const res = await fetch("/api/eval", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId, code: expr }),
-        });
-        const data = await res.json();
-        sessionId = data.sessionId;
-        localStorage.setItem("lisp-session-id", sessionId);
-        updateSessionLabel();
+        const state = await post("/api/debug/state", { sessionId: id });
+        if (id !== sessionId || pause || busy) return;
+        if (state.state === "paused") {
+          showPause(state.pause);
+        } else if (state.state === "running") {
+          setStatus("Evaluation running; reset to stop");
+          setTimeout(() => recoverSession(id, true), 1000);
+        } else if ((wasRunning || state.timedOut) && state.result) {
+          if (state.result.output) append("output", "Output", state.result.output.replace(/\r?\n$/, ""));
+          if (state.result.error) {
+            append("error", "Error", state.result.error);
+            setStatus("Evaluation failed", "error");
+          } else {
+            if (state.result.result !== null) append("result", "Result", state.result.result);
+            setStatus("Ready");
+          }
+        }
+      } catch (error) {
+        setStatus(`Session status failed: ${error.message}`, "error");
+      }
+    }
 
-        if (data.output) append("output", data.output.replace(/\n$/, ""));
-        if (data.error) append("error", "error: " + data.error);
-        else if (data.result !== null && data.result !== undefined) append("result", data.result);
-      } catch (err) {
-        append("error", "request failed: " + err);
+    async function runSubmission(expr, fileContent = null) {
+      append("prompt", "Input", expr);
+      history.push(expr);
+      historyIndex = history.length;
+      draft = code.value;
+      updateHistoryControls();
+      setBusy(true, "Evaluating…");
+      let failed = false;
+      try {
+        let data;
+        const command = expr.split(/\s+/, 1)[0].toLowerCase();
+        if (pause) {
+          if (command === ":backtrace" || command === ":locals" || command === ":break") {
+            const inspection = await post("/api/debug", { sessionId, operationId: pause.operationId, action: command.slice(1), argument: expr.slice(command.length).trim() });
+            if (inspection.error) throw new Error(inspection.error);
+            append("output", "Debug", inspection.output);
+            setBusy(false);
+            setStatus("Debugger paused");
+            return;
+          }
+          if (command === ":help" || command === ":") {
+            append("output", "Help", webHelp);
+            setBusy(false);
+            setStatus("Debugger paused");
+            return;
+          }
+          if (![":continue", ":step", ":next", ":quit", ":exit"].includes(command)) {
+            throw new Error("Evaluation is paused. Use a debugger command or reset the session.");
+          }
+          clearTimeout(pauseTimer);
+          data = await post("/api/debug", { sessionId, operationId: pause.operationId, action: command === ":quit" || command === ":exit" ? "stop" : command.slice(1) });
+          pause = null;
+          if (command === ":quit" || command === ":exit") {
+            data = await post("/api/reset", { sessionId });
+            append("output", "Session", "Session ended and reset.");
+          }
+        } else if (command === ":quit" || command === ":exit") {
+          data = await post("/api/reset", { sessionId });
+          append("output", "Session", "Session ended and reset.");
+        } else {
+          data = await post("/api/eval", { sessionId, code: fileContent ?? expr, isFile: fileContent !== null, fileName: fileContent !== null ? expr.slice(6) : null });
+        }
+        saveSession(data.sessionId);
+        if ((command === ":help" || command === ":") && !data.error) append("output", "Help", webHelp);
+        else if (data.output) append("output", "Output", data.output.replace(/\r?\n$/, ""));
+        if (data.error) {
+          append("error", "Error", data.error);
+          failed = true;
+        } else if (data.result !== null && data.result !== undefined) {
+          append("result", "Result", data.result);
+        }
+        if (data.pause) showPause(data.pause);
+      } catch (error) {
+        append("error", "Error", `Request failed: ${error.message}`);
+        if (pause) schedulePauseTimeout(pause);
+        failed = true;
       } finally {
         setBusy(false);
-        code.focus();
+        if (failed) setStatus("Evaluation failed", "error");
+        else if (pause) setStatus("Debugger paused");
       }
+    }
+
+    function submitExpression(value) {
+      const expr = value.trim();
+      if (!expr || busy) return;
+      if (!pause && /^:load(?:\s|$)/i.test(expr)) {
+        if (expr.toLowerCase() !== ":load") {
+          append("error", "Error", "Use :load without a path to choose a local file.");
+          return;
+        }
+        fileInput.value = "";
+        fileInput.click();
+        return;
+      }
+      runSubmission(expr);
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitExpression(code.value);
     });
 
-    document.getElementById("reset").addEventListener("click", async () => {
-      const button = document.getElementById("reset");
-      button.disabled = true;
+    runSelection.addEventListener("click", () => {
+      submitExpression(code.value.slice(code.selectionStart, code.selectionEnd));
+    });
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
       try {
-        const res = await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId }) });
-        const data = await res.json();
-        sessionId = data.sessionId;
-        localStorage.setItem("lisp-session-id", sessionId);
-        updateSessionLabel();
-        log.innerHTML = "";
-        append("output", "session reset");
-      } catch (err) {
-        append("error", "reset failed: " + err);
-      } finally {
-        button.disabled = false;
-        code.focus();
+        const contents = await file.text();
+        if (busy || pause) throw new Error("The session is busy or paused.");
+        if (!contents.trim()) throw new Error("The selected file is empty.");
+        await runSubmission(`:load ${file.name}`, contents);
+      } catch (error) {
+        append("error", "Error", `Could not load file: ${error.message}`);
       }
     });
 
+    reset.addEventListener("click", async () => {
+      if (busy || !confirm("Reset the session? All definitions will be lost.")) return;
+      setBusy(true, "Resetting…");
+      try {
+        const data = await post("/api/reset", { sessionId });
+        clearTimeout(pauseTimer);
+        pause = null;
+        saveSession(data.sessionId);
+        append("output", "Session", "Session reset. Definitions have been cleared.");
+      } catch (error) {
+        append("error", "Error", `Reset failed: ${error.message}`);
+        setBusy(false);
+        setStatus("Reset failed", "error");
+        return;
+      }
+      setBusy(false);
+      code.focus();
+    });
+
+    clear.addEventListener("click", () => {
+      log.replaceChildren();
+      clear.disabled = true;
+      copy.disabled = true;
+    });
+
+    copy.addEventListener("click", async () => {
+      try {
+        const text = Array.from(log.children, entry => `${entry.firstChild.textContent}: ${entry.lastChild.textContent}`).join("\n");
+        await navigator.clipboard.writeText(text);
+        setStatus("Output copied");
+      } catch (error) {
+        setStatus(`Copy failed: ${error.message}`, "error");
+      }
+    });
+
+    previous.addEventListener("click", () => moveHistory(-1));
+    next.addEventListener("click", () => moveHistory(1));
     document.querySelectorAll(".example").forEach((example) => {
-      example.addEventListener("click", () => { code.value = example.dataset.code; code.focus(); });
+      example.addEventListener("click", () => {
+        if (code.value.trim() && code.value !== example.dataset.code && !confirm("Replace the expression in the editor?")) return;
+        code.value = example.dataset.code;
+        historyIndex = history.length;
+        draft = code.value;
+        updateHistoryControls();
+        updateEditor();
+        code.focus();
+      });
     });
 
     code.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        moveHistory(event.key === "ArrowUp" ? -1 : 1);
+      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        const selection = code.value.slice(code.selectionStart, code.selectionEnd);
+        submitExpression(code.selectionStart === code.selectionEnd ? code.value : selection);
+      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         form.requestSubmit();
       }
     });
 
+    code.addEventListener("input", updateEditor);
+    code.addEventListener("scroll", syncEditorScroll);
+    document.addEventListener("selectionchange", () => {
+      if (document.activeElement === code) updateEditor();
+    });
+    new ResizeObserver(resizeHighlight).observe(code);
+    updateEditor();
+    resizeHighlight();
+    codeWrap.classList.add("highlighting");
     updateSessionLabel();
+    updateHistoryControls();
+    recoverSession(sessionId);
   </script>
 </body>
 </html>

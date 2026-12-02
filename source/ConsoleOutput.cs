@@ -7,14 +7,15 @@ public static class ConsoleOutput
     public static bool Enabled { get; set; } = true;
     public static bool NoColor { get; set; } = false;
 
-    private static bool UseColor => Enabled && !NoColor && !Console.IsOutputRedirected;
+    public static TextWriter Writer => InterpreterContext.Current?.DiagnosticOutput ?? Console.Out;
+    private static bool UseColor => InterpreterContext.Current?.DiagnosticOutput == null && Enabled && !NoColor && !Console.IsOutputRedirected;
 
     private static void WriteColored(string text, ConsoleColor color, bool newline)
     {
         if (!UseColor)
         {
-            if (newline) Console.WriteLine(text);
-            else Console.Write(text);
+            if (newline) Writer.WriteLine(text);
+            else Writer.Write(text);
             return;
         }
 
@@ -56,9 +57,9 @@ public static class ConsoleOutput
         if (!UseColor)
         {
             foreach (var segment in segments)
-                Console.Write(segment.Text);
+                Writer.Write(segment.Text);
             if (newline)
-                Console.WriteLine();
+                Writer.WriteLine();
             return;
         }
 

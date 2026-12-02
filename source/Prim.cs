@@ -262,13 +262,13 @@ public class Prim(Primitive prim, Pair? args) : Expression
     {
         if (def is not Pair rest)
         {
-            Console.WriteLine($"(define-syntax {name} {Util.Dump(def)})");
+            ConsoleOutput.Writer.WriteLine($"(define-syntax {name} {Util.Dump(def)})");
             return;
         }
 
         var lits = rest.car is Pair lp ? Util.Dump(RestoreSyntaxForm(lp)) : "()";
-        Console.WriteLine($"(define-syntax {name}");
-        Console.WriteLine($"  (syntax-rules {lits}");
+        ConsoleOutput.Writer.WriteLine($"(define-syntax {name}");
+        ConsoleOutput.Writer.WriteLine($"  (syntax-rules {lits}");
         if (rest.cdr is Pair clauses)
         {
             var clauseList = clauses.ToArray();
@@ -281,11 +281,11 @@ public class Prim(Primitive prim, Pair? args) : Expression
                     pattern = new Pair(Symbol.Create(name), pp.CdrPair);
                 var tmpl = RestoreSyntaxForm(clause.CdrPair?.car);
                 var text = $"({Util.Dump(pattern)} {Util.Dump(tmpl)})";
-                Console.WriteLine($"    {text}{(i == clauseList.Length - 1 ? "))" : "")}");
+                ConsoleOutput.Writer.WriteLine($"    {text}{(i == clauseList.Length - 1 ? "))" : "")}");
             }
         }
         else
-            Console.WriteLine("    ))");
+            ConsoleOutput.Writer.WriteLine("    ))");
     }
 
     private static void PrintClosureDefinition(Closure closure, string name)
@@ -293,7 +293,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
         bool pp = ConsoleOutput.PrettyPrint;
 
         if (!string.IsNullOrEmpty(closure.DocComment))
-            Console.WriteLine(closure.DocComment);
+            ConsoleOutput.Writer.WriteLine(closure.DocComment);
 
         // Build the "(define (name args...)" head.
         var head = new StringBuilder("(define (");
@@ -310,23 +310,23 @@ public class Prim(Primitive prim, Pair? args) : Expression
                 foreach (object b in closure.rawBody)
                 { head.Append(' '); head.Append(Util.Dump(b)); }
             head.Append(')');
-            Console.WriteLine(head);
+            ConsoleOutput.Writer.WriteLine(head);
         }
         else
         {
             // Pretty-print each body form indented under the head.
             int bodyIndent = 2;
             string indent = new string(' ', bodyIndent);
-            Console.WriteLine(head);
+            ConsoleOutput.Writer.WriteLine(head);
             var bodyItems = closure.rawBody.ToArray();
             for (int i = 0; i < bodyItems.Length; i++)
             {
                 bool isLast = i == bodyItems.Length - 1;
                 var ppBody = Util.PrettyPrint(bodyItems[i], bodyIndent);
-                Console.Write(indent);
-                Console.WriteLine(isLast ? ppBody + ")" : ppBody);
+                ConsoleOutput.Writer.Write(indent);
+                ConsoleOutput.Writer.WriteLine(isLast ? ppBody + ")" : ppBody);
             }
-            if (bodyItems.Length == 0) Console.WriteLine(")");
+            if (bodyItems.Length == 0) ConsoleOutput.Writer.WriteLine(")");
         }
     }
 
@@ -460,8 +460,8 @@ public class Prim(Primitive prim, Pair? args) : Expression
         if (globalEnv.table.TryGetValue(symObj, out var val) && val is Closure closure)
         {
             if (!string.IsNullOrEmpty(closure.DocComment))
-                Console.WriteLine(closure.DocComment);
-            Console.WriteLine(BuildSignature(closure, name));
+                ConsoleOutput.Writer.WriteLine(closure.DocComment);
+            ConsoleOutput.Writer.WriteLine(BuildSignature(closure, name));
             return Pair.Empty;
         }
 
@@ -470,8 +470,8 @@ public class Prim(Primitive prim, Pair? args) : Expression
         if (Macro.CurrentDefinitions.ContainsKey(symObj))
         {
             if (!string.IsNullOrEmpty(macroDoc))
-                Console.WriteLine(macroDoc);
-            Console.WriteLine($"(macro {name})");
+                ConsoleOutput.Writer.WriteLine(macroDoc);
+            ConsoleOutput.Writer.WriteLine($"(macro {name})");
             return Pair.Empty;
         }
 
@@ -479,13 +479,13 @@ public class Prim(Primitive prim, Pair? args) : Expression
         if (list.ContainsKey(name))
         {
             if (_primDocs.TryGetValue(name, out var doc))
-                Console.WriteLine(doc);
+                ConsoleOutput.Writer.WriteLine(doc);
             else
-                Console.WriteLine($"[built-in]  {name}");
+                ConsoleOutput.Writer.WriteLine($"[built-in]  {name}");
             return Pair.Empty;
         }
 
-        Console.WriteLine($"doc: '{name}' not defined");
+        ConsoleOutput.Writer.WriteLine($"doc: '{name}' not defined");
         return Pair.Empty;
     }
 
@@ -530,11 +530,11 @@ public class Prim(Primitive prim, Pair? args) : Expression
 
         if (results.Count == 0)
         {
-            Console.WriteLine($"apropos: no matches for \"{query}\"");
+            ConsoleOutput.Writer.WriteLine($"apropos: no matches for \"{query}\"");
             return Pair.Empty;
         }
         foreach (var desc in results.Values)
-            Console.WriteLine(desc);
+            ConsoleOutput.Writer.WriteLine(desc);
         return Pair.Empty;
     }
 
@@ -567,7 +567,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
             if (kv.Value is Closure closure)
             {
                 PrintClosureDefinition(closure, name);
-                Console.WriteLine();
+                ConsoleOutput.Writer.WriteLine();
             }
         }
 
@@ -579,16 +579,16 @@ public class Prim(Primitive prim, Pair? args) : Expression
 
             var docComment = Macro.GetDocComment(kv.Key);
             if (!string.IsNullOrEmpty(docComment))
-                Console.WriteLine(docComment);
+                ConsoleOutput.Writer.WriteLine(docComment);
             PrintMacroDefinition(name, kv.Value);
-            Console.WriteLine();
+            ConsoleOutput.Writer.WriteLine();
         }
 
         // Built-in primitives
         foreach (var name in list.Keys.Order())
         {
             if (!Matches(name)) continue;
-            Console.WriteLine($"[built-in]  {name}");
+            ConsoleOutput.Writer.WriteLine($"[built-in]  {name}");
         }
 
         return Pair.Empty;
@@ -623,7 +623,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
             {
                 string name = vc.DebugName ?? "lambda";
                 PrintClosureDefinition(vc, name);
-                Console.WriteLine();
+                ConsoleOutput.Writer.WriteLine();
                 string paramStr = vc.Chunk.Params != null ? Util.Dump(vc.Chunk.Params) : "()";
                 Vm.Disassemble(vc.Chunk, $"closure  {name}{paramStr}", mode: mode);
                 break;
@@ -632,7 +632,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
             {
                 string name = cl.DebugName ?? "lambda";
                 PrintClosureDefinition(cl, name);
-                Console.WriteLine();
+                ConsoleOutput.Writer.WriteLine();
                 ConsoleOutput.WriteDisassemblyHeader("(tree-walk closure - no bytecode available)");
                 break;
             }

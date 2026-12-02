@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:5000
+
+### Evaluate a command in a new session
+POST {{baseUrl}}/api/eval
+Content-Type: application/json
+
+{ "code": ":help" }
+
+### Read a bundled guide
+GET {{baseUrl}}/api/docs/repl
+
+### Reject unknown documentation
+GET {{baseUrl}}/api/docs/unknown
+
+### Continue a paused evaluation (replace session and operation IDs)
+POST {{baseUrl}}/api/debug
+Content-Type: application/json
+
+{ "sessionId": "SESSION_ID", "operationId": "OPERATION_ID", "action": "continue" }
+
+### Inspect an existing session's evaluation state
+POST {{baseUrl}}/api/debug/state
+Content-Type: application/json
+
+{ "sessionId": "SESSION_ID" }

@@ -13,6 +13,178 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void ReplCommandsUseIsolatedHostDiagnosticsWithCoreProfile()
+    {
+        using var output = new StringWriter();
+        using var otherOutput = new StringWriter();
+        var host = new InterpreterHost(new InterpreterHostOptions { PrimitiveProfile = "core", DiagnosticOutput = output });
+        var other = new InterpreterHost(new InterpreterHostOptions { PrimitiveProfile = "core", DiagnosticOutput = otherOutput });
+        host.LoadInitFromBaseDirectory();
+        other.LoadInitFromBaseDirectory();
+        host.Eval("(define (web-only x) (+ x 1))");
+
+        Assert.True(host.ExecuteReplCommand(":doc web-only"));
+        Assert.True(host.ExecuteReplCommand(":env web-only"));
+        Assert.Contains("(web-only x)", output.ToString());
+        Assert.Contains("(define (web-only x)", output.ToString());
+        Assert.DoesNotContain("web-only", otherOutput.ToString());
+        Assert.True(other.ExecuteReplCommand(":doc web-only"));
+        Assert.Contains("not defined", otherOutput.ToString());
+    }
+
+    [Fact]
+    public void EmbeddedDebuggerContinuesWithoutReplayingSideEffects()
+    {
+        using var output = new StringWriter();
+        var pauses = 0;
+        var host = new InterpreterHost(new InterpreterHostOptions
+        {
+            DiagnosticOutput = output,
+            DebuggerPauseHandler = _ => { pauses++; return DebuggerResumeAction.Continue; }
+        });
+        host.LoadInitFromBaseDirectory();
+        host.Eval("(define count 0) (define (target) count)");
+        host.ExecuteReplCommand(":break target");
+        host.Eval("(debug #t)");
+
+        var result = host.Eval("(begin (set! count (+ count 1)) (target))");
+
+        Assert.Equal(1, result);
+        Assert.Equal(1, host.Eval("count"));
+        Assert.True(pauses > 0);
+    }
+
+    [Fact]
+    public async Task WebSessionStepsAndContinuesWithoutReplayingSideEffects()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define count 0) (define (target) count)")).Error);
+        Assert.Null((await Run(":break target")).Error);
+        Assert.Null((await Run("(debug #t)")).Error);
+
+        var result = await Run("(begin (set! count (+ count 1)) (target))");
+        Assert.NotNull(result.Pause);
+        Assert.Equal(300_000, result.Pause.TimeoutMs);
+        var breakpointResult = await session.ResumeAsync(result.Pause.OperationId, "break", CancellationToken.None, "clear");
+        Assert.Contains("breakpoints cleared", breakpointResult.Output);
+        result = await session.ResumeAsync(result.Pause.OperationId, "step", CancellationToken.None);
+        Assert.NotNull(result.Pause);
+        for (var i = 0; result.Pause != null && i < 10; i++)
+            result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Pause);
+        Assert.Null(result.Error);
+        Assert.Equal("1", result.Result);
+        Assert.Equal("1", (await Run("count")).Result);
+    }
+
+    [Fact]
+    public async Task WebSessionRejectsServerFilePathsAndCanLoadFileContent()
+    {
+        var session = new LispSession();
+        var rejected = await session.EvalAsync(":load secret.ss", false, CancellationToken.None);
+        Assert.Contains("choose a local file", rejected.Error);
+        var loaded = await session.EvalAsync("(define loaded-value 42)", true, CancellationToken.None, "example.ss");
+        Assert.Null(loaded.Error);
+        Assert.Equal("42", (await session.EvalAsync("loaded-value", false, CancellationToken.None)).Result);
+        var history = await session.EvalAsync(":history /example/", false, CancellationToken.None);
+        Assert.Contains(":load example.ss", history.Output);
+    }
+
+    [Fact]
+    public async Task StoppingAWebSessionCancelsAnActiveEvaluation()
+    {
+        var session = new LispSession();
+        var evaluation = session.EvalAsync("(let loop () (loop))", false, CancellationToken.None);
+        await Task.Delay(100);
+        session.Stop();
+
+        var result = await evaluation.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public async Task WebSessionsKeepCommandOutputAndHistorySeparate()
+    {
+        var first = new LispSession();
+        var second = new LispSession();
+        await first.EvalAsync("(define (first-only x) x)", false, CancellationToken.None);
+        await second.EvalAsync("(define (second-only x) x)", false, CancellationToken.None);
+
+        var results = await Task.WhenAll(
+            first.EvalAsync(":doc first-only", false, CancellationToken.None),
+            second.EvalAsync(":doc second-only", false, CancellationToken.None));
+
+        Assert.Contains("first-only", results[0].Output);
+        Assert.DoesNotContain("second-only", results[0].Output);
+        Assert.Contains("second-only", results[1].Output);
+        Assert.DoesNotContain("first-only", results[1].Output);
+        var history = await first.EvalAsync(":history /first-only/", false, CancellationToken.None);
+        Assert.Contains(":doc first-only", history.Output);
+        Assert.DoesNotContain("second-only", history.Output);
+        var disassembly = await first.EvalAsync(":disasm first-only compact", false, CancellationToken.None);
+        Assert.Null(disassembly.Error);
+        Assert.Contains("closure", disassembly.Output);
+        var profile = await first.EvalAsync(":profile (+ 1 2)", false, CancellationToken.None);
+        Assert.Null(profile.Error);
+        Assert.Contains("profile totals", profile.Output);
+    }
+
+    [Fact]
+    public async Task WebSessionCanRecoverAndResumeAfterRequestCancellation()
+    {
+        var session = new LispSession();
+        await session.EvalAsync("(define (recover-target) 42)", false, CancellationToken.None);
+        await session.EvalAsync(":break recover-target", false, CancellationToken.None);
+        await session.EvalAsync("(debug #t)", false, CancellationToken.None);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => session.EvalAsync("(recover-target)", false, cancelled.Token));
+
+        DebugState state;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        do
+        {
+            state = session.GetDebugState();
+            if (state.Pause != null) break;
+            await Task.Delay(10);
+        } while (DateTime.UtcNow < deadline);
+        Assert.NotNull(state.Pause);
+        var result = await session.ResumeAsync(state.Pause.OperationId, "continue", CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        for (var i = 0; result.Pause != null && i < 10; i++)
+            result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.Null(result.Pause);
+        Assert.Equal("42", result.Result);
+    }
+
+    [Fact]
+    public async Task WebDebuggerTimeoutCancelsThePauseAndReleasesTheSession()
+    {
+        var session = new LispSession(TimeSpan.FromMilliseconds(100));
+        await session.EvalAsync("(define (timeout-target) 42)", false, CancellationToken.None);
+        await session.EvalAsync(":break timeout-target", false, CancellationToken.None);
+        await session.EvalAsync("(debug #t)", false, CancellationToken.None);
+        var paused = await session.EvalAsync("(timeout-target)", false, CancellationToken.None);
+        Assert.NotNull(paused.Pause);
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        DebugState state;
+        do
+        {
+            await Task.Delay(20);
+            state = session.GetDebugState();
+        } while (state.State != "idle" && DateTime.UtcNow < deadline);
+        Assert.True(state.TimedOut);
+        Assert.Contains("timed out", state.Result!.Error);
+        var completion = await session.ResumeAsync(paused.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Contains("timed out", completion.Error);
+        Assert.Equal("7", (await session.EvalAsync("7", false, CancellationToken.None)).Result);
+    }
+
+    [Fact]
     public void EvaluatesArithmeticAndTailRecursiveLoop()
     {
         var host = CreateHost();
