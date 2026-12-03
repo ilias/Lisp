@@ -5,31 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lisp Lab | Interactive Scheme</title>
 <style>
-  :root { color-scheme: dark; font-size: var(--ui-scale, 100%); --bg: #0c1419; --panel: #151f27; --panel-alt: #1a2831; --line: #30424a; --text: #edf2ef; --muted: #a7b6b9; --accent: #f3bb6a; --blue: #a9d8de; --green: #a6d9b4; --red: #ffaaa1; }
+  :root { color-scheme: dark; font-size: var(--ui-scale, 100%); --bg: #0c1419; --panel: #151f27; --panel-alt: #1a2831; --line: #30424a; --text: #edf2ef; --muted: #a7b6b9; --accent: #f3bb6a; --blue: #a9d8de; --green: #a6d9b4; --red: #ffaaa1; --header: #101a20e8; --surface: #0e191f; --button-bg: #1a2931; --button-hover: #243740; --primary-text: #172019; --primary-hover: #ffd393; --glow: #23332f; --debug-bg: #211f1a; --match-bg: #3a3225; --selection: #4a6573; }
+  :root[data-theme="light"] { color-scheme: light; --bg: #f4f6f4; --panel: #fff; --panel-alt: #eaf0ed; --line: #a3b4ac; --text: #182b26; --muted: #455e55; --accent: #814900; --blue: #075866; --green: #155d36; --red: #a3221e; --header: #f9fbf9; --surface: #f4f8f6; --button-bg: #eaf0ed; --button-hover: #d7e5df; --primary-text: #fff; --primary-hover: #663a00; --glow: #dcebe2; --debug-bg: #fff4e3; --match-bg: #ffedc7; --selection: #b7d8ed; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; color: var(--text); background: radial-gradient(ellipse at 18% 0%, #23332f 0, transparent 38%), var(--bg); font: .9375rem/1.5 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; color: var(--text); background: radial-gradient(ellipse at 18% 0%, var(--glow) 0, transparent 38%), var(--bg); font: .9375rem/1.5 system-ui, sans-serif; }
   button, textarea, select { font: inherit; }
   button { cursor: pointer; }
-  button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   button:disabled { cursor: not-allowed; opacity: .48; }
-  header { border-bottom: 1px solid var(--line); background: #101a20e8; }
+  header { border-bottom: 1px solid var(--line); background: var(--header); }
   .header-inner { max-width: 1440px; margin: auto; padding: 1rem clamp(1rem, 3vw, 2.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .brand { display: flex; align-items: center; gap: .85rem; }
-  .mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid #ad8653; border-radius: .6rem; color: var(--accent); background: #322c23; font: 1.6rem Georgia, serif; }
+  .mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--accent); background: var(--panel-alt); font: 1.6rem Georgia, serif; }
   h1 { margin: 0; font: 700 1.35rem/1.1 Georgia, serif; letter-spacing: .01em; }
   .brand p { margin: .25rem 0 0; color: var(--muted); font-size: .75rem; }
   .header-actions, .actions, .panel-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .font-control { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; }
-  .font-control select { border: 1px solid var(--line); border-radius: .45rem; padding: .5rem; color: var(--text); background: #1a2931; }
-  .button { border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: #1a2931; padding: .55rem .8rem; font-size: .8rem; font-weight: 600; }
-  .button:hover:not(:disabled) { border-color: #9aafac; background: #243740; }
-  .button.primary { color: #172019; background: var(--accent); border-color: var(--accent); padding-inline: 1.15rem; }
-  .button.primary:hover:not(:disabled) { background: #ffd393; }
+  .font-control select { border: 1px solid var(--line); border-radius: .45rem; padding: .5rem; color: var(--text); background: var(--button-bg); }
+  .button { border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: var(--button-bg); padding: .55rem .8rem; font-size: .8rem; font-weight: 600; }
+  .button:hover:not(:disabled) { border-color: var(--accent); background: var(--button-hover); }
+  .button.primary { color: var(--primary-text); background: var(--accent); border-color: var(--accent); padding-inline: 1.15rem; }
+  .button.primary:hover:not(:disabled) { background: var(--primary-hover); }
   main { max-width: 1440px; margin: auto; padding: clamp(1.25rem, 3vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.5rem; }
   .workspace, aside { min-width: 0; }
   .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; }
   .intro { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 0; }
   .workspace-actions { display: flex; align-items: center; gap: .75rem; }
+  .width-control { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .75rem; }
+  .width-control input { width: 6rem; accent-color: var(--accent); }
   .kicker { margin: 0 0 .35rem; color: var(--accent); font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   .intro p:last-child { margin: .45rem 0 0; color: var(--muted); font-size: .85rem; }
   #status { color: var(--green); font-size: .75rem; white-space: nowrap; }
@@ -37,14 +40,14 @@
   .panel { overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); box-shadow: 0 12px 40px #0002; }
   .panel + .panel { margin-top: 1rem; }
   .workspace > .panel + .panel { margin-top: 0; }
-  .debugger-panel { grid-column: 1 / -1; display: grid; gap: .75rem; padding: .9rem 1rem; border: 1px solid #7c6747; border-radius: .65rem; background: #211f1a; }
+  .debugger-panel { grid-column: 1 / -1; display: grid; gap: .75rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--debug-bg); }
   #debugger-panel[hidden], .debugger-inspector[hidden] { display: none; }
   .debugger-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
   .debugger-summary strong { color: var(--accent); }
   #debugger-location, #debugger-countdown { color: var(--muted); font-size: .78rem; }
   .debugger-actions, .debugger-inspector { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .debugger-inspector { align-items: stretch; border-top: 1px solid var(--line); padding-top: .75rem; }
-  #debugger-details { flex: 1 1 100%; max-height: 14rem; overflow: auto; margin: 0; padding: .75rem; border-radius: .4rem; background: #0e191f; color: var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
+  #debugger-details { flex: 1 1 100%; max-height: 14rem; overflow: auto; margin: 0; padding: .75rem; border-radius: .4rem; background: var(--surface); color: var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
   .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
   .panel-title { display: flex; align-items: center; gap: .65rem; }
   .panel-title h3, aside h2 { margin: 0; font-size: .85rem; }
@@ -59,7 +62,7 @@
   #log { height: clamp(16rem, 36vh, 28rem); overflow: auto; padding: 1rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
   #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
   #console-filter-empty { margin: 0; padding: 0 1rem 1rem; color: var(--muted); font-size: .8rem; }
-  .console-run { border: 1px solid var(--line); border-radius: .4rem; background: #101a20; }
+  .console-run { border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
   .console-run + .console-run, .console-run + .entry, .entry + .console-run { margin-top: .65rem; }
   .console-run summary { padding: .55rem .7rem; color: var(--accent); cursor: pointer; font-size: .78rem; font-weight: 600; }
   .console-run-content { padding: 0 .7rem .65rem; }
@@ -72,20 +75,20 @@
   .output .entry-text { color: var(--blue); }
   .error .entry-text { color: var(--red); }
   .editor-wrap { padding: 1rem; }
-  .code-wrap { position: relative; border-radius: .4rem; background: #0e191f; }
+  .code-wrap { position: relative; border-radius: .4rem; background: var(--surface); }
   #code, #highlight { margin: 0; border: 1px solid transparent; padding: .9rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
   #code { position: relative; display: block; width: 100%; min-height: 9rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
   #highlight { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--text); pointer-events: none; }
   .highlighting #code { color: transparent; caret-color: var(--text); }
-  .highlighting #code::selection { color: var(--text); background: #4a6573; }
-  .syntax-keyword, .syntax-command { color: #f3bb6a; }
-  .syntax-string { color: #a6d9b4; }
-  .syntax-comment { color: #a7b6b9; }
-  .syntax-literal { color: #a9d8de; }
+  .highlighting #code::selection { color: var(--text); background: var(--selection); }
+  .syntax-keyword, .syntax-command { color: var(--accent); }
+  .syntax-string { color: var(--green); }
+  .syntax-comment { color: var(--muted); }
+  .syntax-literal { color: var(--blue); }
   .bracket-match { color: #fff; background: #536d59; border-radius: 2px; }
   .bracket-unmatched { color: #fff; background: #9c4a46; border-radius: 2px; }
   .error-location { color: #fff; background: #8d3935; text-decoration: underline wavy var(--red); text-underline-offset: 2px; }
-  #code::placeholder { color: #819395; }
+  #code::placeholder { color: var(--muted); }
   .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .8rem; }
   .editor-indicators { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
   .hint { margin: .65rem 0 0; color: var(--muted); font-size: .73rem; }
@@ -100,11 +103,11 @@
   .example-lesson p { margin-top: .45rem; }
   kbd { color: var(--text); font: inherit; }
   aside { display: grid; align-content: start; gap: 1rem; }
-  .side-card { padding: 1.1rem; border: 1px solid var(--line); border-radius: .65rem; background: #151f27d9; }
+  .side-card { padding: 1.1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
   aside h2 { margin-bottom: .45rem; }
   aside p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.6; }
   .examples { display: grid; gap: .5rem; margin-top: .9rem; }
-  .example { display: block; width: 100%; text-align: left; padding: .7rem; border: 1px solid var(--line); border-radius: .4rem; background: #1a2931; color: var(--text); }
+  .example { display: block; width: 100%; text-align: left; padding: .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--button-bg); color: var(--text); }
   .example:hover { border-color: var(--accent); }
   .example.selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
   .example strong { display: block; font-size: .78rem; }
@@ -128,7 +131,7 @@
   #docs-toc .toc-level-3 { margin-left: .55rem; }
   #docs-toc .toc-level-4 { margin-left: 1rem; }
   #docs-content { overflow: auto; max-height: 65vh; padding: .25rem .4rem; color: var(--text); line-height: 1.65; }
-  #docs-content .docs-search-match { border-radius: .25rem; background: #3a3225; }
+  #docs-content .docs-search-match { border-radius: .25rem; background: var(--match-bg); }
   #docs-content .docs-search-current { outline: 1px solid var(--accent); }
   #docs-content h1, #docs-content h2, #docs-content h3, #docs-content h4 { margin: 1.4em 0 .45em; line-height: 1.25; }
   #docs-content h1 { margin-top: 0; font: 700 1.5rem Georgia, serif; }
@@ -139,7 +142,7 @@
   #docs-content a { color: var(--blue); }
   #docs-content code, #docs-content pre { font-family: "Cascadia Code", Consolas, monospace; }
   #docs-content :not(pre) > code { padding: .08rem .3rem; border-radius: .25rem; background: var(--panel-alt); color: var(--accent); }
-  #docs-content pre { overflow: auto; margin: .8rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: .4rem; background: #0e191f; font-size: .8rem; }
+  #docs-content pre { overflow: auto; margin: .8rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); font-size: .8rem; }
   #docs-content blockquote { padding-left: .85rem; border-left: 3px solid var(--line); color: var(--muted); }
   #docs-content table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .82rem; }
   #docs-content th, #docs-content td { padding: .45rem .55rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -157,14 +160,15 @@
     .hint { margin-top: .4rem; }
   }
   @media (min-width: 1200px) {
-    .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workspace { grid-template-columns: minmax(0, var(--editor-width, 50fr)) minmax(0, var(--console-width, 50fr)); }
     .workspace[data-layout="stacked"] { grid-template-columns: minmax(0, 1fr); }
+    .workspace[data-layout="stacked"] .width-control { display: none; }
     .workspace[data-layout="side-by-side"] > #form { display: flex; flex-direction: column; }
     .workspace[data-layout="side-by-side"] > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
     .workspace[data-layout="side-by-side"] > #form .code-wrap { flex: 1; min-height: 9rem; }
     .workspace[data-layout="side-by-side"] > #form #code { height: 100%; min-height: 0; }
   }
-  @media (max-width: 1199px) { #workspace-layout { display: none; } }
+  @media (max-width: 1199px) { #workspace-layout, .width-control { display: none; } }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 700px) { .docs-layout { grid-template-columns: 1fr; } #docs-toc { position: static; max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 .6rem; } }
   @media (max-width: 600px) { .brand p { display: none; } .intro { align-items: start; flex-direction: column; } aside { grid-template-columns: 1fr; } .entry { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; } .panel-actions .button { padding: .45rem .6rem; } }
@@ -181,6 +185,9 @@
             <option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="115">115%</option><option value="125">125%</option><option value="150">150%</option>
           </select>
         </label>
+        <label class="font-control" for="theme">Theme
+          <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+        </label>
         <button class="button" id="open-docs" type="button">Help &amp; docs</button>
         <button class="button" id="reset" type="button">Reset session</button>
       </div>
@@ -191,6 +198,7 @@
       <div class="intro">
         <div><p class="kicker">Your playground</p><p>Write, evaluate, and build on your ideas one expression at a time.</p></div>
         <div class="workspace-actions">
+          <label class="width-control" for="editor-width">Editor width <input id="editor-width" type="range" min="30" max="70" value="50" step="5" aria-label="Editor width percentage" aria-controls="form"></label>
           <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
           <span id="status" role="status">Ready</span>
         </div>
@@ -218,7 +226,7 @@
         <div class="editor-wrap">
           <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" autofocus></textarea></div>
           <div class="editor-footer">
-            <div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button><button class="button" id="load-file-button" type="button">Load file</button></div>
+            <div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button></div>
             <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
           </div>
           <p class="hint" id="editor-hint"><kbd>Enter</kbd> to run · <kbd>Shift + Enter</kbd> for an indented line · brackets and quotes auto-pair · <kbd>Ctrl/⌘ + Enter</kbd> to run selection · <kbd>Alt + ↑/↓</kbd> for history</p>
@@ -286,6 +294,8 @@
     const codeWrap = document.getElementById("code-wrap");
     const workspace = document.querySelector(".workspace");
     const workspaceLayout = document.getElementById("workspace-layout");
+    const editorWidth = document.getElementById("editor-width");
+    const openFileButton = document.getElementById("open-file-button");
     const loadFileButton = document.getElementById("load-file-button");
     const highlight = document.getElementById("highlight");
     const parenStatus = document.getElementById("paren-status");
@@ -306,7 +316,9 @@
     const previous = document.getElementById("previous");
     const next = document.getElementById("next");
     const fontSize = document.getElementById("font-size");
+    const theme = document.getElementById("theme");
     const fileInput = document.getElementById("load-file");
+    let fileAction = "load";
     const docsDialog = document.getElementById("docs-dialog");
     const docsSelect = document.getElementById("docs-select");
     const docsContent = document.getElementById("docs-content");
@@ -359,7 +371,8 @@ Enable debugging with \`(debug #t)\`, then set a breakpoint with \`:break NAME\`
 Paused evaluations are cancelled after five minutes. Use the debugger controls or
 reset the session to stop a paused evaluation.
 
-Use **Load file** or \`:load\` to choose a local Scheme file; server paths are not accepted.`;
+Use **Open in editor** to edit a local file without evaluating it. Use **Load file**
+or \`:load\` to choose and evaluate one; server paths are not accepted.`;
 
     async function showDocs() {
       const selected = docsSelect.value;
@@ -493,9 +506,36 @@ Use **Load file** or \`:load\` to choose a local Scheme file; server paths are n
       fontSize.value = savedFontSize;
     }
     document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
+    const savedTheme = localStorage.getItem("lisp-theme");
+    theme.value = savedTheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme.value;
     const savedWorkspaceLayout = localStorage.getItem("lisp-workspace-layout");
     workspace.dataset.layout = savedWorkspaceLayout === "stacked" ? "stacked" : "side-by-side";
     workspaceLayout.setAttribute("aria-pressed", String(workspace.dataset.layout === "stacked"));
+    const savedEditorWidth = Number(localStorage.getItem("lisp-editor-width"));
+    if (savedEditorWidth >= 30 && savedEditorWidth <= 70 && savedEditorWidth % 5 === 0) editorWidth.value = String(savedEditorWidth);
+    function updateEditorWidth() {
+      workspace.style.setProperty("--editor-width", `${editorWidth.value}fr`);
+      workspace.style.setProperty("--console-width", `${100 - Number(editorWidth.value)}fr`);
+      editorWidth.setAttribute("aria-valuetext", `${editorWidth.value}% editor, ${100 - Number(editorWidth.value)}% console`);
+    }
+    updateEditorWidth();
+    editorWidth.addEventListener("input", () => {
+      updateEditorWidth();
+      try {
+        localStorage.setItem("lisp-editor-width", editorWidth.value);
+      } catch (error) {
+        setStatus(`Could not save editor width: ${error.message}`, "error");
+      }
+    });
+    theme.addEventListener("change", () => {
+      document.documentElement.dataset.theme = theme.value;
+      try {
+        localStorage.setItem("lisp-theme", theme.value);
+      } catch (error) {
+        setStatus(`Could not save theme: ${error.message}`, "error");
+      }
+    });
     fontSize.addEventListener("change", () => {
       document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
       try {
@@ -519,6 +559,7 @@ Use **Load file** or \`:load\` to choose a local Scheme file; server paths are n
         button.disabled = busy || !pause;
       }
       loadFileButton.disabled = busy || Boolean(pause);
+      openFileButton.disabled = busy || Boolean(pause);
     }
 
     workspaceLayout.addEventListener("click", () => {
@@ -980,13 +1021,15 @@ Use **Load file** or \`:load\` to choose a local Scheme file; server paths are n
       runSubmission(expr, null, editorBaseOffset === null ? null : editorBaseOffset + leadingWhitespace);
     }
 
-    function openFilePicker() {
+    function openFilePicker(action = "load") {
       if (busy || pause) return;
+      fileAction = action;
       fileInput.value = "";
       fileInput.click();
     }
 
-    loadFileButton.addEventListener("click", openFilePicker);
+    openFileButton.addEventListener("click", () => openFilePicker("edit"));
+    loadFileButton.addEventListener("click", () => openFilePicker());
     document.getElementById("debug-continue").addEventListener("click", () => submitExpression(":continue"));
     document.getElementById("debug-step").addEventListener("click", () => submitExpression(":step"));
     document.getElementById("debug-stop").addEventListener("click", () => submitExpression(":stop"));
@@ -1005,13 +1048,25 @@ Use **Load file** or \`:load\` to choose a local Scheme file; server paths are n
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files[0];
       if (!file) return;
+      const action = fileAction;
       try {
         const contents = await file.text();
         if (busy || pause) throw new Error("The session is busy or paused.");
-        if (!contents.trim()) throw new Error("The selected file is empty.");
-        await runSubmission(`:load ${file.name}`, contents);
+        if (action === "edit") {
+          if (code.value && code.value !== contents && !confirm("Replace the expression in the editor?")) return;
+          code.value = contents;
+          historyIndex = history.length;
+          draft = contents;
+          updateHistoryControls();
+          clearErrorLocation();
+          code.focus();
+          setStatus(`Opened ${file.name} in editor`);
+        } else {
+          if (!contents.trim()) throw new Error("The selected file is empty.");
+          await runSubmission(`:load ${file.name}`, contents);
+        }
       } catch (error) {
-        append("error", "Error", `Could not load file: ${error.message}`);
+        append("error", "Error", `Could not ${action === "edit" ? "open" : "load"} file: ${error.message}`);
       }
     });
 

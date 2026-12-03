@@ -76,10 +76,11 @@ or the history buttons recall earlier expressions. Clear output without changing
 definitions, or reset the session to start over. Sessions are shared by tabs in the
 same browser and expire after inactivity.
 At wide desktop sizes, the editor and console appear side by side; use **Stack panels**
-to place the console below the editor. Smaller screens stack them automatically.
+to place the console below the editor, or adjust **Editor width** with the slider
+(including its arrow keys). Smaller screens stack them automatically.
 Use **Text size** in the header to scale the interface; the choice is saved in
-the browser. On shorter desktop screens, the console and editor use a more compact
-layout.
+the browser, as are the panel width and **Theme** (dark or light). On shorter desktop
+screens, the console and editor use a more compact layout.
 
 Console output is grouped by evaluation, with copy-all and filter actions. The
 console retains a bounded recent history. Examples show expected
@@ -90,7 +91,8 @@ Enter `:help` for REPL commands, or use **Help & docs** to browse the bundled
 guides, with a section list, in-guide search, formatted content, and clickable
 guide links. `:doc NAME`, `:env`, `:expand`, `:time`, `:disasm`, `:stats`,
 `:profile`, `:bench`, and `:history` operate on the current session. Use
-**Load file** or `:load` to choose a local Scheme file; server paths are not accepted. `:quit`
+**Open in editor** to edit a local Scheme file without running it, or **Load file**
+or `:load` to choose and evaluate one; server paths are not accepted. `:quit`
 and `:exit` start a fresh web session.
 
 For interactive debugging, evaluate `(debug #t)` and set a breakpoint with
