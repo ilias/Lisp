@@ -67,6 +67,10 @@
 ;; Example: (! 5) ==> 120
 (define (! a)           (if (<= a 1) 1 (* a (! (- a 1)))))
 
+;; (!f n) -- factorial approximation using Stirling's formula.
+;; Example: (!f 5) ==> 118.019 (approximation of 5!)
+(define (!f n) (* (sqrt (* 2 pi n)) (** (/ n e) n)))
+
 ;; (fib n) -- nth Fibonacci number (iterative, O(n) time).
 ;; Example: (fib 10) ==> 55
 ;; (define (fib n)         (if (<= n 2) 1 (+ (fib (- n 1)) (fib (- n 2)))))
