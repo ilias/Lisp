@@ -69,7 +69,8 @@ Enter a complete expression to evaluate it; **Shift+Enter** inserts an indented
 line, and Enter continues an expression with an unmatched opening bracket.
 Brackets and strings auto-pair. The editor highlights Scheme syntax and matching
 brackets, reports the cursor position, and marks source locations for evaluation
-errors. Select code and use **Run selection** or **Ctrl+Enter** (Command+Enter on
+errors. When an error has a location in an unchanged editor buffer, **Go to error**
+returns to that location. Select code and use **Run selection** or **Ctrl+Enter** (Command+Enter on
 macOS) to evaluate only that selection; with no selection, the shortcut runs the whole expression.
 The editor keeps the expression for further changes, and **Alt+Up/Down**
 or the history buttons recall earlier expressions. Clear output without changing
@@ -77,15 +78,73 @@ definitions, or reset the session to start over. Sessions are shared by tabs in 
 same browser and expire after inactivity.
 At wide desktop sizes, the editor and console appear side by side; use **Stack panels**
 to place the console below the editor, or adjust **Editor width** with the slider
-(including its arrow keys). Smaller screens stack them automatically.
-Use **Text size** in the header to scale the interface; the choice is saved in
-the browser, as are the panel width and **Theme** (dark or light). On shorter desktop
-screens, the console and editor use a more compact layout.
+(including its arrow keys). Smaller screens stack them automatically. Drag the divider
+or use its arrow, Home, and End keys to resize the panels in either layout. Use
+**Focus** on a panel to temporarily hide the other panel; use it again to return.
+Use **Settings** for **Text size**, **Theme** (dark or light), and session reset.
+The browser remembers text size, theme, panel width, and whether the
+**Examples & tutorial** sidebar is open. The sidebar is closed initially;
+on smaller screens it appears below the workspace when opened.
+**Settings** also offers opt-in draft recovery for both editors in the current tab.
+Drafts are kept in browser session storage, which survives refresh but normally ends
+when the tab closes; duplicated tabs may start with a copy. **Clear saved drafts**
+removes the saved copy without changing the editors; another edit saves them again.
+Turning recovery off clears the saved copy.
 
 Console output is grouped by evaluation, with copy-all and filter actions. The
 console retains a bounded recent history. Examples show expected
 results and can be loaded, run, or copied; the mini-lesson demonstrates defining
 and reusing a function.
+
+Open **Editor tools** for templates, find and replace, formatting, file actions,
+and performance tools. The editor offers categorized templates, nested-bracket colors, line comment
+toggling (Ctrl/Command+/), and a **Suggest** button for common Scheme forms and
+procedures. Suggestions appear near the caret while typing; use Up/Down to choose,
+Enter or Tab to accept, and Escape to dismiss. **Suggest** refreshes bindings
+from the current idle session (up to 4,096 symbols, with 30 matches shown).
+Result symbols known to the suggestion list link to `:doc`. **Find & replace**
+and templates operate on the last-focused editor.
+**Split editor** opens a second expression editor; its contents are retained when
+hidden, and its Run button or Ctrl/Command+Enter evaluates its selection or text.
+**Indent code** adjusts leading whitespace, while Undo/Redo (Ctrl/Command+Z and
+Ctrl/Command+Shift+Z) keep a bounded edit history. **Format code** reflows Scheme
+forms; surrounding layout at comments is preserved while nested forms are formatted,
+and incomplete input or unsupported reader syntax is rejected without changing the buffer.
+**Search history** searches expressions submitted in this page, with the most
+recent 100 matches available to restore. **Rename identifier** replaces
+matching tokens in both buffers, including shadowed bindings and quoted symbols;
+it does not alter live session bindings. **Vim / Emacs editor** opens the
+last-focused buffer in a separate CodeMirror editor; Apply copies the changes
+back. The guided tutorial checks each step in the current session.
+
+Simple printed list results can be expanded as a tree, or as a table for
+rectangular lists. ANSI SGR foreground/background colors and bold are displayed
+in console output. A result of the following form offers **Show drawing**:
+
+```scheme
+'(canvas 200 120
+   (rect 10 10 70 40 "#ff0000")
+   (line 0 0 199 119 "#000000")
+   (circle 120 60 20 "#008800")
+   (text 10 100 "Hello" "#000000"))
+```
+
+Coordinates are pixels; colors use six-digit hex strings. Canvas dimensions are
+1–2,048 pixels, with at most 256 drawing commands. The original Scheme result
+remains available as text.
+
+Each run shows server elapsed time, approximate process-wide allocated bytes
+(which can include other sessions), and browser request time including network
+overhead. Server elapsed time includes any debugger pause. **Compare editors**
+runs both buffers once, sequentially in the current session, after confirmation:
+their side effects persist and can affect later results. **Profile expression**
+executes the selected expression once using `:profile`; the existing profiler
+reports runtime and fallback statistics, not per-function timings. **Session
+stats** runs `:stats`.
+
+The generated CodeMirror bundle and its license are included for offline use.
+To update it after changing the pinned dependencies, run `npm ci` followed by
+`npm run build:editor` in `Lisp.Web`.
 
 Enter `:help` for REPL commands, or use **Help & docs** to browse the bundled
 guides, with a section list, in-guide search, formatted content, and clickable

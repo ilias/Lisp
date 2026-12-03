@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { analyzeScheme, bracketAtCaret } from "../Lisp.Web/wwwroot/editor.mjs";
+import { completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory } from "../Lisp.Web/wwwroot/workspace.mjs";
 
 test("matches nested lists and vectors at the caret", () => {
   const text = "(list [1 2] #(3))";
@@ -32,4 +33,100 @@ test("classifies common syntax while keeping partial input intact", () => {
   assert.equal(analysis.tokens.find(token => text.slice(token.start, token.end) === "define").type, "keyword");
   assert.equal(analysis.tokens.find(token => text.slice(token.start, token.end) === "#x2a").type, "literal");
   assert.equal(analysis.tokens.at(-1).type, "string");
+});
+
+test("colors bracket pairs by nesting depth", () => {
+  const analysis = analyzeScheme("(a [b (c)])");
+  assert.deepEqual(analysis.tokens.filter(token => token.type.startsWith("bracket-")).map(token => token.type),
+    ["bracket-0", "bracket-1", "bracket-2", "bracket-2", "bracket-1", "bracket-0"]);
+});
+
+test("toggles comments for selected lines without changing the following line", () => {
+  const text = "  one\n  two\nthree";
+  const commented = toggleComments(text, 0, 12);
+  assert.equal(commented.replacement, "  ; one\n  ; two");
+  const modified = commented.replacement + text.slice(commented.end);
+  const uncommented = toggleComments(modified, 0, commented.replacement.length);
+  assert.equal(uncommented.replacement, "  one\n  two");
+  assert.equal(toggleComments("\nabc", 0, 0).start, 0);
+});
+
+test("suggests completions only for a nonempty prefix", () => {
+  assert.ok(completionMatches("(def", 4).includes("define"));
+  assert.deepEqual(completionMatches("(", 1), []);
+  assert.deepEqual(completionMatches("; def", 5), []);
+  assert.deepEqual(completionMatches('"def', 4), []);
+});
+
+test("parses bounded list results and identifies rectangular tables", () => {
+  assert.deepEqual(parseListResult('((1 "a b") (2 #t))'), [["1", '"a b"'], ["2", "#t"]]);
+  assert.equal(isTable(parseListResult("((1 2) (3 4))")), true);
+  assert.equal(isTable(parseListResult("(1 (2 3))")), false);
+  for (const text of ["(a . b)", "(a", "(a) extra", "(|a b|)", "#(1 2)", "(".repeat(34) + ")".repeat(34)]) {
+    assert.equal(parseListResult(text), null);
+  }
+});
+
+test("indents code without rewriting multiline strings or comments", () => {
+  const text = '(define (f x)\n(+ x 1)\n"hello\n  world"\n#| comment\n   unchanged |#\n)';
+  assert.equal(formatIndentation(text), '(define (f x)\n  (+ x 1)\n  "hello\n  world"\n  #| comment\n   unchanged |#\n)');
+});
+
+test("reflows Scheme forms while preserving reader syntax and literal contents", () => {
+  const text = '(define (f x) (if x (list #\\) #(1 2) [1..3]) "a\\n b"))';
+  const formatted = formatScheme(text);
+  assert.equal(formatted, '(define (f x)\n  (if x\n    (list #\\) #(1 2) [1..3])\n    "a\\n b"))');
+  assert.equal(formatScheme(formatted), formatted);
+  assert.equal(formatScheme("'(a . b) #d10 `(x ,y ,@z)"), "'(a . b) #d10 `(x ,y ,@z)");
+  assert.equal(formatScheme('((\\x.(if x 1 2)) #t)'), '((\\x.(if x 1 2)) #t)');
+  assert.equal(formatScheme('\\x.(if x 1 2)'), '\\x.(if x\n     1\n     2)');
+});
+
+test("keeps commented forms intact and rejects incomplete or unsafe input", () => {
+  const text = '; doc\n(define (f x) ; keep\n (+ x 1))\n(define y (+ 1 2))';
+  assert.equal(formatScheme(text), '; doc\n(define (f x) ; keep\n (+ x 1))\n(define y\n  (+ 1 2))');
+  assert.equal(formatScheme('(begin ; keep\n (if x 1 2))'), '(begin ; keep\n (if x\n    1\n    2))');
+  for (const invalid of ["(a", "(a]", '"unfinished', "#| unclosed", "\\x", "#", "#; 1"]) {
+    assert.throws(() => formatScheme(invalid));
+  }
+});
+
+test("renames identifier tokens but not comments, strings, or parts of other names", () => {
+  assert.deepEqual(renameIdentifiers('(foo foo-bar "foo") ; foo', "foo", "bar"),
+    { text: '(bar foo-bar "foo") ; foo', count: 1 });
+  assert.throws(() => renameIdentifiers("x", "x", "if"));
+  assert.throws(() => renameIdentifiers("x", "x", "a b"));
+});
+
+test("validates bounded canvas data before rendering", () => {
+  const drawing = parseCanvasResult(parseListResult('(canvas 100 50 (line 1 2 3 4 "#ff0000") (text 10 20 "Hi" "#000000"))'));
+  assert.equal(drawing.width, 100);
+  assert.equal(drawing.commands[1].text, "Hi");
+  assert.equal(parseCanvasResult(parseListResult('(canvas 9999 1)')), null);
+  assert.equal(parseCanvasResult(parseListResult('(canvas (10) 10)')), null);
+  assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (circle 1 2 -1 "#ffffff"))')), null);
+  assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (rect 0 0 2 2 "red"))')), null);
+  assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (line () 1 2 3 "#000000"))')), null);
+});
+
+test("handles ANSI color resets and bold without retaining escape sequences", () => {
+  assert.deepEqual(parseAnsi("a\u001b[1;31mred\u001b[0mz"), [
+    { text: "a", foreground: null, background: null, bold: false },
+    { text: "red", foreground: 31, background: null, bold: true },
+    { text: "z", foreground: null, background: null, bold: false },
+  ]);
+  assert.deepEqual(parseAnsi("\u001b[38;5;196;48;2;1;2;3mX"), [
+    { text: "X", foreground: "rgb(255, 0, 0)", background: "rgb(1, 2, 3)", bold: false },
+  ]);
+});
+
+test("undo and redo track edits and discard redo after a new edit", () => {
+  const history = createEditorHistory("");
+  history.record("one", 3, 3);
+  history.record("two", 3, 3);
+  assert.equal(history.undo().text, "one");
+  assert.equal(history.redo().text, "two");
+  assert.equal(history.undo().text, "one");
+  history.record("new", 3, 3);
+  assert.equal(history.redo(), null);
 });

@@ -21,7 +21,7 @@ app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, Can
 
     var (sessionId, session) = store.GetOrCreate(request.SessionId);
     var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName);
-    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource));
+    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource, evalResult.Metrics));
 }).WithName("Evaluate").WithSummary("Evaluate Scheme code or a REPL command");
 
 app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
@@ -42,7 +42,7 @@ app.MapPost("/api/debug", async (DebugRequest request, LispSessionStore store, C
     if (!store.TryGet(request.SessionId, out var session))
         return Results.BadRequest(new { error = "session not found" });
     var result = await session.ResumeAsync(request.OperationId, request.Action, cancellationToken, request.Argument);
-    return Results.Ok(new EvalResponse(request.SessionId, result.Result, result.Output, result.Error, result.Pause, result.ErrorSource));
+    return Results.Ok(new EvalResponse(request.SessionId, result.Result, result.Output, result.Error, result.Pause, result.ErrorSource, result.Metrics));
 }).WithName("ResumeDebugger").WithSummary("Resume or stop a paused evaluation");
 
 app.MapPost("/api/debug/state", (ResetRequest request, LispSessionStore store) =>
@@ -58,6 +58,16 @@ app.MapPost("/api/reset", (ResetRequest request, LispSessionStore store) =>
     return Results.Ok(new { sessionId });
 }).WithName("ResetSession").WithSummary("Start a fresh interpreter session");
 
+app.MapPost("/api/symbols", (ResetRequest request, LispSessionStore store) =>
+{
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.NotFound(new { error = "session not found" });
+    var symbols = session.GetSymbols();
+    return symbols is null
+        ? Results.Conflict(new { error = "session is evaluating" })
+        : Results.Ok(new { symbols });
+}).WithName("GetSymbols").WithSummary("List bindings in an idle session");
+
 app.Run();
 
 /// <summary>Request payload for evaluating a Scheme expression in a browser session.</summary>
@@ -67,9 +77,10 @@ internal sealed record ResetRequest(string? SessionId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
-internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null);
+internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
+internal sealed record RunMetrics(double ElapsedMs, long ProcessAllocatedBytes);
 internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
-internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null);
+internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
 internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut);
 
 /// <summary>One isolated Scheme runtime bound to a browser session, evaluated one request at a time.</summary>
@@ -142,6 +153,8 @@ internal sealed class LispSession
             object? value = null;
             string? error = null;
             SourceSpan? errorSource = null;
+            var allocationStart = GC.GetTotalAllocatedBytes();
+            var timer = Stopwatch.StartNew();
             try
             {
                 var command = code.Trim().Split([' ', '\t', '\r', '\n'], 2)[0].ToLowerInvariant();
@@ -159,6 +172,8 @@ internal sealed class LispSession
                 error = execution.TimedOut ? "Debugger pause timed out after 5 minutes." : ex.Message;
                 errorSource = GetErrorSource(ex);
             }
+            timer.Stop();
+            var metrics = new RunMetrics(timer.Elapsed.TotalMilliseconds, Math.Max(0, GC.GetTotalAllocatedBytes() - allocationStart));
 
             if (execution.TimedOut)
                 error = "Debugger pause timed out after 5 minutes.";
@@ -173,7 +188,7 @@ internal sealed class LispSession
                 _host.EvalWithoutDebugger("(set! *OUTPUT* '())", "<web-setup>");
             }
             var combined = string.Concat(output, diagnostics);
-            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error, ErrorSource: errorSource);
+            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error, ErrorSource: errorSource, Metrics: metrics);
         }
         catch (Exception ex)
         {
@@ -304,6 +319,22 @@ internal sealed class LispSession
             return _execution != null
                 ? new DebugState("running", null, null, false)
                 : new DebugState("idle", null, _finished?.Result, _finished?.TimedOut ?? false);
+        }
+    }
+
+    public string[]? GetSymbols()
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return null;
+            return _host.Program.InitEnv.table.Keys
+                .Select(symbol => symbol.ToString()!)
+                .Where(name => !string.IsNullOrEmpty(name))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .Take(4096)
+                .ToArray();
         }
     }
 }

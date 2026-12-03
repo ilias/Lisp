@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build:editor": "esbuild editor-vendor.js --bundle --minify --outfile=wwwroot/vendor/editor.js --legal-comments=linked && node -e \"require('node:fs').copyFileSync('node_modules/codemirror/LICENSE', 'wwwroot/vendor/LICENSE-codemirror.txt')\""
+  },
+  "dependencies": {
+    "codemirror": "5.65.20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

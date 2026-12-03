@@ -61,7 +61,7 @@ export function analyzeScheme(text) {
           brackets.set(start, opening.position);
         }
       }
-      add(start, index);
+      add(start, index, `bracket-${(character === "(" || character === "[" ? stack.length - 1 : stack.length) % 4}`);
     } else if (isDelimiter(character)) {
       index++;
       add(start, index);

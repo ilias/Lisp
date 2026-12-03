@@ -92,10 +92,26 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebSessionReportsMetricsAndCurrentSymbols()
+    {
+        var session = new LispSession();
+        var result = await session.EvalAsync("(define unique-web-symbol 42)", false, CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.NotNull(result.Metrics);
+        Assert.True(result.Metrics.ElapsedMs >= 0);
+        Assert.True(result.Metrics.ProcessAllocatedBytes >= 0);
+        Assert.Contains("unique-web-symbol", session.GetSymbols()!);
+        var failed = await session.EvalAsync("missing-unique-web-symbol", false, CancellationToken.None);
+        Assert.NotNull(failed.Error);
+        Assert.NotNull(failed.Metrics);
+    }
+
+    [Fact]
     public async Task StoppingAWebSessionCancelsAnActiveEvaluation()
     {
         var session = new LispSession();
         var evaluation = session.EvalAsync("(let loop () (loop))", false, CancellationToken.None);
+        Assert.Null(session.GetSymbols());
         await Task.Delay(100);
         session.Stop();
 

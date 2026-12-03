@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lisp Lab | Interactive Scheme</title>
+<link rel="stylesheet" href="./vendor/editor.css">
 <style>
   :root { color-scheme: dark; font-size: var(--ui-scale, 100%); --bg: #0c1419; --panel: #151f27; --panel-alt: #1a2831; --line: #30424a; --text: #edf2ef; --muted: #a7b6b9; --accent: #f3bb6a; --blue: #a9d8de; --green: #a6d9b4; --red: #ffaaa1; --header: #101a20e8; --surface: #0e191f; --button-bg: #1a2931; --button-hover: #243740; --primary-text: #172019; --primary-hover: #ffd393; --glow: #23332f; --debug-bg: #211f1a; --match-bg: #3a3225; --selection: #4a6573; }
   :root[data-theme="light"] { color-scheme: light; --bg: #f4f6f4; --panel: #fff; --panel-alt: #eaf0ed; --line: #a3b4ac; --text: #182b26; --muted: #455e55; --accent: #814900; --blue: #075866; --green: #155d36; --red: #a3221e; --header: #f9fbf9; --surface: #f4f8f6; --button-bg: #eaf0ed; --button-hover: #d7e5df; --primary-text: #fff; --primary-hover: #663a00; --glow: #dcebe2; --debug-bg: #fff4e3; --match-bg: #ffedc7; --selection: #b7d8ed; }
@@ -14,28 +15,43 @@
   button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   button:disabled { cursor: not-allowed; opacity: .48; }
   header { border-bottom: 1px solid var(--line); background: var(--header); }
-  .header-inner { max-width: 1440px; margin: auto; padding: 1rem clamp(1rem, 3vw, 2.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  .brand { display: flex; align-items: center; gap: .85rem; }
-  .mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--accent); background: var(--panel-alt); font: 1.6rem Georgia, serif; }
-  h1 { margin: 0; font: 700 1.35rem/1.1 Georgia, serif; letter-spacing: .01em; }
-  .brand p { margin: .25rem 0 0; color: var(--muted); font-size: .75rem; }
-  .header-actions, .actions, .panel-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-  .font-control { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; }
-  .font-control select { border: 1px solid var(--line); border-radius: .45rem; padding: .5rem; color: var(--text); background: var(--button-bg); }
-  .button { border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: var(--button-bg); padding: .55rem .8rem; font-size: .8rem; font-weight: 600; }
+  .header-inner { max-width: 1600px; margin: auto; padding: .4rem clamp(.6rem, 1.5vw, 1.25rem); display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+  .brand { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+  .mark { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--accent); background: var(--panel-alt); font: 1.25rem Georgia, serif; }
+  h1 { margin: 0; font: 700 1.1rem/1.1 Georgia, serif; letter-spacing: .01em; }
+  .header-actions, .actions, .panel-actions { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+  .font-control { display: flex; align-items: center; justify-content: space-between; gap: .45rem; color: var(--muted); font-size: .8rem; }
+  .font-control select { border: 1px solid var(--line); border-radius: .4rem; padding: .35rem; color: var(--text); background: var(--button-bg); }
+  .button { border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--button-bg); padding: .4rem .6rem; font-size: .8rem; font-weight: 600; }
   .button:hover:not(:disabled) { border-color: var(--accent); background: var(--button-hover); }
-  .button.primary { color: var(--primary-text); background: var(--accent); border-color: var(--accent); padding-inline: 1.15rem; }
+  .button.primary { color: var(--primary-text); background: var(--accent); border-color: var(--accent); padding-inline: .8rem; }
   .button.primary:hover:not(:disabled) { background: var(--primary-hover); }
-  main { max-width: 1440px; margin: auto; padding: clamp(1.25rem, 3vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.5rem; }
+  .settings { position: relative; }
+  .settings summary { list-style: none; }
+  .settings summary::-webkit-details-marker { display: none; }
+  .settings-panel { position: absolute; z-index: 5; top: calc(100% + .35rem); right: 0; width: min(16rem, calc(100vw - 1.2rem)); display: grid; gap: .6rem; padding: .75rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--panel); box-shadow: 0 8px 24px #0005; }
+  .settings-panel p { margin: 0; color: var(--muted); font-size: .72rem; }
+  main { max-width: 1600px; margin: auto; padding: .65rem clamp(.6rem, 1.5vw, 1.25rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  main[data-sidebar="open"] { grid-template-columns: minmax(0, 1fr) 19rem; }
   .workspace, aside { min-width: 0; }
-  .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; }
-  .intro { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 0; }
-  .workspace-actions { display: flex; align-items: center; gap: .75rem; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .6rem; }
+  .intro { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; }
+  .workspace-actions { display: flex; align-items: center; gap: .5rem; }
   .width-control { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .75rem; }
   .width-control input { width: 6rem; accent-color: var(--accent); }
+  .panel-divider { height: .5rem; margin-block: -.3rem; cursor: row-resize; touch-action: none; border-radius: .3rem; background: var(--line); }
+  .panel-divider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .workspace[data-focus="editor"] > #console-panel, .workspace[data-focus="console"] > #form { display: none; }
+  .workspace[data-focus] > .panel-divider { display: none; }
+  .workspace[data-layout="stacked"][data-stack-resized]:not([data-focus]) #code { height: var(--stacked-editor-height); min-height: 4rem; }
+  .workspace[data-layout="stacked"][data-stack-resized]:not([data-focus]) #log { height: var(--stacked-console-height); }
+  .workspace[data-focus="editor"] > #form { display: flex; flex-direction: column; min-height: max(20rem, calc(100vh - 9rem)); }
+  .workspace[data-focus="editor"] > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
+  .workspace[data-focus="editor"] > #form .editor-panes { flex: 1; }
+  .workspace[data-focus="editor"] > #form #code { height: 100%; }
+  .workspace[data-focus="console"] #log { height: max(12rem, calc(100vh - 9rem)); }
   .kicker { margin: 0 0 .35rem; color: var(--accent); font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-  .intro p:last-child { margin: .45rem 0 0; color: var(--muted); font-size: .85rem; }
-  #status { color: var(--green); font-size: .75rem; white-space: nowrap; }
+  #status { color: var(--green); font-size: .75rem; overflow-wrap: anywhere; }
   #status[data-state="error"] { color: var(--red); }
   .panel { overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); box-shadow: 0 12px 40px #0002; }
   .panel + .panel { margin-top: 1rem; }
@@ -48,7 +64,7 @@
   .debugger-actions, .debugger-inspector { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .debugger-inspector { align-items: stretch; border-top: 1px solid var(--line); padding-top: .75rem; }
   #debugger-details { flex: 1 1 100%; max-height: 14rem; overflow: auto; margin: 0; padding: .75rem; border-radius: .4rem; background: var(--surface); color: var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
-  .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+  .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; padding: .45rem .65rem; border-bottom: 1px solid var(--line); }
   .panel-title { display: flex; align-items: center; gap: .65rem; }
   .panel-title h3, aside h2 { margin: 0; font-size: .85rem; }
   .panel-title span, .meta { color: var(--muted); font-size: .72rem; }
@@ -59,7 +75,7 @@
   .console-header .panel-actions { gap: .3rem; }
   .console-header .button { padding: .38rem .55rem; font-size: .7rem; }
   .console-filter { width: min(9rem, 100%); border: 1px solid var(--line); border-radius: .35rem; padding: .35rem .5rem; color: var(--text); background: var(--panel-alt); font-size: .7rem; }
-  #log { height: clamp(16rem, 36vh, 28rem); overflow: auto; padding: 1rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+  #log { height: clamp(9rem, 30vh, 28rem); overflow: auto; padding: .65rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
   #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
   #console-filter-empty { margin: 0; padding: 0 1rem 1rem; color: var(--muted); font-size: .8rem; }
   .console-run { border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
@@ -74,10 +90,11 @@
   .prompt .entry-text { color: var(--accent); }
   .output .entry-text { color: var(--blue); }
   .error .entry-text { color: var(--red); }
-  .editor-wrap { padding: 1rem; }
+  .entry-text a { color: inherit; text-decoration: underline; }
+  .editor-wrap { padding: .55rem; }
   .code-wrap { position: relative; border-radius: .4rem; background: var(--surface); }
-  #code, #highlight { margin: 0; border: 1px solid transparent; padding: .9rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
-  #code { position: relative; display: block; width: 100%; min-height: 9rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
+  #code, #highlight { margin: 0; border: 1px solid transparent; padding: .65rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
+  #code { position: relative; display: block; width: 100%; min-height: 8rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
   #highlight { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--text); pointer-events: none; }
   .highlighting #code { color: transparent; caret-color: var(--text); }
   .highlighting #code::selection { color: var(--text); background: var(--selection); }
@@ -85,12 +102,48 @@
   .syntax-string { color: var(--green); }
   .syntax-comment { color: var(--muted); }
   .syntax-literal { color: var(--blue); }
+  .syntax-bracket-0 { color: var(--accent); }
+  .syntax-bracket-1 { color: var(--blue); }
+  .syntax-bracket-2 { color: var(--green); }
+  .syntax-bracket-3 { color: var(--text); }
+  .indent-guide { box-shadow: inset 1px 0 var(--line); }
   .bracket-match { color: #fff; background: #536d59; border-radius: 2px; }
   .bracket-unmatched { color: #fff; background: #9c4a46; border-radius: 2px; }
   .error-location { color: #fff; background: #8d3935; text-decoration: underline wavy var(--red); text-underline-offset: 2px; }
   #code::placeholder { color: var(--muted); }
-  .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .8rem; }
-  .editor-indicators { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .editor-tools select, .find-tools input, #completion { min-width: 0; max-width: 13rem; padding: .35rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--button-bg); }
+  #completion { position: fixed; z-index: 20; width: 13rem; max-width: calc(100vw - 1rem); box-shadow: 0 6px 20px #0008; }
+  .tools-panel { display: grid; gap: .55rem; margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--line); }
+  .tools-panel[hidden], #completion[hidden] { display: none; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .find-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+  .find-tools[hidden], #split-editor[hidden] { display: none; }
+  .editor-panes { display: flex; flex-wrap: wrap; align-items: stretch; gap: .75rem; }
+  .editor-panes > .code-wrap, #split-editor { flex: 1 1 18rem; min-width: 0; }
+  #split-editor { border: 1px solid var(--line); border-radius: .4rem; padding: .5rem; }
+  #secondary-code { display: block; width: 100%; min-height: 9rem; resize: vertical; margin: .4rem 0; padding: .9rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--surface); font: .9rem/1.6 "Cascadia Code", Consolas, monospace; }
+  .visual-result { grid-column: 2; overflow: auto; }
+  .visual-result ul { margin: .2rem 0; padding-left: 1.5rem; }
+  .visual-result table { border-collapse: collapse; }
+  .visual-result td { padding: .2rem .5rem; border: 1px solid var(--line); }
+  .visual-result canvas { max-width: 100%; background: white; }
+  .modal-editor .CodeMirror { height: min(55vh, 30rem); border: 1px solid var(--line); font: .9rem/1.5 "Cascadia Code", Consolas, monospace; }
+  .dialog-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
+  .dialog-controls input, .dialog-controls select { padding: .45rem; color: var(--text); background: var(--button-bg); border: 1px solid var(--line); border-radius: .4rem; }
+  #history-results { display: grid; gap: .35rem; max-height: 50vh; overflow: auto; }
+  #history-results button { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ansi-bold { font-weight: bold; }
+  .ansi-30, .ansi-90 { color: #777; } .ansi-31, .ansi-91 { color: #e85d5d; }
+  .ansi-32, .ansi-92 { color: #58ad71; } .ansi-33, .ansi-93 { color: #bd8c32; }
+  .ansi-34, .ansi-94 { color: #619ee5; } .ansi-35, .ansi-95 { color: #bb78ca; }
+  .ansi-36, .ansi-96 { color: #4aa6ae; } .ansi-37, .ansi-97 { color: var(--text); }
+  .ansi-bg-30, .ansi-bg-90 { background-color: #333; } .ansi-bg-31, .ansi-bg-91 { background-color: #a32f2f; }
+  .ansi-bg-32, .ansi-bg-92 { background-color: #276b3c; } .ansi-bg-33, .ansi-bg-93 { background-color: #85621e; }
+  .ansi-bg-34, .ansi-bg-94 { background-color: #285d9c; } .ansi-bg-35, .ansi-bg-95 { background-color: #7d388e; }
+  .ansi-bg-36, .ansi-bg-96 { background-color: #226e75; } .ansi-bg-37, .ansi-bg-97 { background-color: #b7b7b7; }
+  .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .45rem; }
+  .editor-indicators { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .hint { margin: .65rem 0 0; color: var(--muted); font-size: .73rem; }
   #paren-status { color: var(--muted); font-size: .73rem; }
   #paren-status[data-unmatched="true"] { color: var(--red); }
@@ -102,7 +155,8 @@
   .example-lesson summary { color: var(--accent); cursor: pointer; font-size: .8rem; font-weight: 600; }
   .example-lesson p { margin-top: .45rem; }
   kbd { color: var(--text); font: inherit; }
-  aside { display: grid; align-content: start; gap: 1rem; }
+  aside { display: grid; align-content: start; gap: .75rem; }
+  aside[hidden] { display: none; }
   .side-card { padding: 1.1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
   aside h2 { margin-bottom: .45rem; }
   aside p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.6; }
@@ -147,60 +201,80 @@
   #docs-content table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .82rem; }
   #docs-content th, #docs-content td { padding: .45rem .55rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
   #docs-content th { background: var(--panel-alt); }
-  @media (min-width: 901px) and (max-height: 900px) {
-    .header-inner { padding-block: .65rem; }
-    main { padding-block: .9rem; }
-    .intro { margin-bottom: .6rem; }
-    .panel + .panel { margin-top: .7rem; }
-    .panel-header { padding-block: .55rem; }
-    #log { height: clamp(7rem, calc(100vh - 36rem), 20rem); }
-    .editor-wrap { padding: .7rem; }
-    #code { height: 7rem; min-height: 6rem; }
-    .editor-footer { margin-top: .5rem; }
-    .hint { margin-top: .4rem; }
+  @media (max-height: 700px) {
+    #code { height: clamp(6.5rem, 19vh, 12rem); min-height: 6.5rem; }
+    #log { height: clamp(7rem, 27vh, 15rem); }
   }
   @media (min-width: 1200px) {
-    .workspace { grid-template-columns: minmax(0, var(--editor-width, 50fr)) minmax(0, var(--console-width, 50fr)); }
-    .workspace[data-layout="stacked"] { grid-template-columns: minmax(0, 1fr); }
+    .workspace { grid-template-columns: minmax(0, var(--editor-width, 50fr)) .6rem minmax(0, var(--console-width, 50fr)); gap: .3rem; }
+    .workspace[data-layout="stacked"], .workspace[data-focus] { grid-template-columns: minmax(0, 1fr); }
     .workspace[data-layout="stacked"] .width-control { display: none; }
-    .workspace[data-layout="side-by-side"] > #form { display: flex; flex-direction: column; }
-    .workspace[data-layout="side-by-side"] > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
-    .workspace[data-layout="side-by-side"] > #form .code-wrap { flex: 1; min-height: 9rem; }
-    .workspace[data-layout="side-by-side"] > #form #code { height: 100%; min-height: 0; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > .panel-divider { height: auto; margin: 0; cursor: col-resize; }
+    .workspace[data-layout="side-by-side"] #code { min-height: 0; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form { display: flex; flex-direction: column; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .editor-panes { flex: 1; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .code-wrap { flex: 1; min-height: 9rem; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form #code { height: 100%; min-height: 0; }
   }
-  @media (max-width: 1199px) { #workspace-layout, .width-control { display: none; } }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1200px) and (min-height: 600px) {
+    .workspace[data-layout="side-by-side"]:not([data-focus]) #log { height: clamp(18rem, calc(100vh - 12rem), 60rem); }
+  }
+  @media (max-width: 1199px) {
+    .intro { display: none; }
+    .workspace[data-stack-resized]:not([data-focus]) #code { height: var(--stacked-editor-height); min-height: 4rem; }
+    .workspace[data-stack-resized]:not([data-focus]) #log { height: var(--stacked-console-height); }
+  }
+  @media (max-width: 900px) { main[data-sidebar="open"] { grid-template-columns: 1fr; } aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 700px) { .docs-layout { grid-template-columns: 1fr; } #docs-toc { position: static; max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 .6rem; } }
-  @media (max-width: 600px) { .brand p { display: none; } .intro { align-items: start; flex-direction: column; } aside { grid-template-columns: 1fr; } .entry { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; } .panel-actions .button { padding: .45rem .6rem; } }
+  @media (max-width: 600px) {
+    .header-inner { align-items: flex-start; }
+    .header-actions { justify-content: flex-end; }
+    .panel-title span { display: none; }
+    .console-filter { width: 6.5rem; }
+    .panel-header .focus-toggle { font-size: 0; }
+    .focus-toggle::after { content: "⛶"; font-size: .85rem; }
+    .focus-toggle[aria-pressed="true"]::after { content: "×"; }
+    aside { grid-template-columns: 1fr; }
+    .entry { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; }
+  }
   @media (forced-colors: active) { #highlight { display: none; } .highlighting #code { color: CanvasText; caret-color: auto; } }
 </style>
 </head>
 <body>
   <header>
     <div class="header-inner">
-      <div class="brand"><div class="mark" aria-hidden="true">λ</div><div><h1>Lisp Lab</h1><p>An interactive Scheme workspace</p></div></div>
+      <div class="brand"><div class="mark" aria-hidden="true">λ</div><h1>Lisp Lab</h1></div>
       <div class="header-actions">
-        <label class="font-control" for="font-size">Text size
-          <select id="font-size">
-            <option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="115">115%</option><option value="125">125%</option><option value="150">150%</option>
-          </select>
-        </label>
-        <label class="font-control" for="theme">Theme
-          <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
-        </label>
+        <span id="status" role="status">Ready</span>
+        <button class="button" id="toggle-sidebar" type="button" aria-expanded="false" aria-controls="learning-sidebar">Examples &amp; tutorial</button>
         <button class="button" id="open-docs" type="button">Help &amp; docs</button>
-        <button class="button" id="reset" type="button">Reset session</button>
+        <details class="settings">
+          <summary class="button">Settings</summary>
+          <div class="settings-panel">
+            <label class="font-control" for="font-size">Text size
+              <select id="font-size">
+                <option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="115">115%</option><option value="125">125%</option><option value="150">150%</option>
+              </select>
+            </label>
+            <label class="font-control" for="theme">Theme
+              <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+            </label>
+            <label class="font-control" for="draft-recovery">Recover drafts in this tab <input id="draft-recovery" type="checkbox"></label>
+            <p>Drafts stay in this tab's browser storage until cleared or the tab closes. After clearing, the next edit saves again.</p>
+            <button class="button" id="clear-drafts" type="button">Clear saved drafts</button>
+            <button class="button" id="reset" type="button">Reset session</button>
+          </div>
+        </details>
       </div>
     </div>
   </header>
   <main>
     <section class="workspace" aria-label="Workspace">
       <div class="intro">
-        <div><p class="kicker">Your playground</p><p>Write, evaluate, and build on your ideas one expression at a time.</p></div>
         <div class="workspace-actions">
           <label class="width-control" for="editor-width">Editor width <input id="editor-width" type="range" min="30" max="70" value="50" step="5" aria-label="Editor width percentage" aria-controls="form"></label>
           <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
-          <span id="status" role="status">Ready</span>
         </div>
       </div>
       <section class="debugger-panel" id="debugger-panel" aria-label="Paused evaluation" hidden>
@@ -222,24 +296,79 @@
         </div>
       </section>
       <form class="panel" id="form">
-        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button></div></div>
+        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
         <div class="editor-wrap">
-          <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" autofocus></textarea></div>
+          <div class="editor-panes">
+            <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion" autofocus></textarea></div>
+            <div id="split-editor" hidden>
+              <label for="secondary-code">Second expression</label>
+              <textarea id="secondary-code" spellcheck="false" rows="5" placeholder="Write another expression" aria-autocomplete="list" aria-controls="completion"></textarea>
+              <button class="button" id="run-secondary" type="button">Run second expression or selection</button>
+            </div>
+          </div>
           <div class="editor-footer">
-            <div class="actions"><button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button><button class="button" id="run-selection" type="button" disabled>Run selection</button><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button></div>
+            <div class="actions">
+              <button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button>
+              <button class="button" id="run-selection" type="button" disabled>Run selection</button>
+              <button class="button" id="toggle-tools" type="button" aria-expanded="false" aria-controls="tools-panel">Editor tools</button>
+              <button class="button" id="complete" type="button">Suggest</button>
+            </div>
             <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
           </div>
-          <p class="hint" id="editor-hint"><kbd>Enter</kbd> to run · <kbd>Shift + Enter</kbd> for an indented line · brackets and quotes auto-pair · <kbd>Ctrl/⌘ + Enter</kbd> to run selection · <kbd>Alt + ↑/↓</kbd> for history</p>
+          <div class="tools-panel" id="tools-panel" hidden>
+            <div class="editor-tools">
+              <label for="snippet">Insert template</label>
+              <select id="snippet">
+                <option value="">Choose…</option>
+                <optgroup label="Beginner">
+                  <option value="(define name value)">Define a value</option>
+                  <option value="(define (name x)&#10;  body)">Define a function</option>
+                  <option value="(if condition&#10;    consequent&#10;    alternative)">Conditional</option>
+                </optgroup>
+                <optgroup label="Intermediate">
+                  <option value="(let ((name value))&#10;  body)">Local binding</option>
+                  <option value="(map (lambda (x)&#10;       x)&#10;     '(1 2 3))">Map a list</option>
+                  <option value="(filter (lambda (x)&#10;          (> x 0))&#10;        '(-2 -1 0 1 2))">Filter a list</option>
+                  <option value="(fold-right + 0 '(1 2 3))">Fold a list</option>
+                  <option value="(define (factorial n)&#10;  (if (= n 0)&#10;      1&#10;      (* n (factorial (- n 1)))))">Recursion</option>
+                </optgroup>
+                <optgroup label="Advanced">
+                  <option value="(define (make-counter)&#10;  (let ((count 0))&#10;    (lambda ()&#10;      (set! count (+ count 1))&#10;      count)))">Stateful closure</option>
+                  <option value="(define (transition state event)&#10;  (cond ((and (eq? state 'idle) (eq? event 'start)) 'running)&#10;        ((and (eq? state 'running) (eq? event 'stop)) 'idle)&#10;        (else state)))">State transition</option>
+                </optgroup>
+              </select>
+              <button class="button" id="toggle-find" type="button" aria-expanded="false" aria-controls="find-tools">Find &amp; replace</button>
+              <button class="button" id="toggle-comment" type="button">Toggle comment</button>
+              <button class="button" id="format-code" type="button">Indent code</button>
+              <button class="button" id="format-structure" type="button">Format code</button>
+              <button class="button" id="history-search-open" type="button">Search history</button>
+              <button class="button" id="rename-code" type="button">Rename identifier</button>
+              <button class="button" id="undo-code" type="button">Undo</button>
+              <button class="button" id="redo-code" type="button">Redo</button>
+              <button class="button" id="modal-editor-open" type="button">Vim / Emacs editor</button>
+            </div>
+            <div class="find-tools" id="find-tools" hidden>
+              <input id="find-text" type="text" placeholder="Find" aria-label="Find text">
+              <input id="replace-text" type="text" placeholder="Replace with" aria-label="Replace with">
+              <button class="button" id="find-next" type="button">Find next</button>
+              <button class="button" id="replace-next" type="button">Replace</button>
+              <button class="button" id="replace-all" type="button">Replace all</button>
+              <span id="find-status" role="status"></span>
+            </div>
+            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
+          </div>
+          <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for an indented line; brackets and quotes auto-pair; Ctrl or Command + Enter to run selection; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
         </div>
       </form>
-      <section class="panel" aria-labelledby="console-title">
-        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button></div></div>
+      <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
+      <section class="panel" id="console-panel" aria-labelledby="console-title">
+        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button><button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button></div></div>
         <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
         <p id="console-filter-empty" hidden>No matching console entries.</p>
       </section>
     </section>
-    <aside aria-label="Getting started">
+    <aside id="learning-sidebar" aria-label="Getting started" hidden>
       <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose a sample to load it, run it directly, or copy its code.</p><div class="examples">
         <button class="example" type="button" data-code="(+ 1 2 3)" data-output="6"><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
         <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
@@ -259,9 +388,26 @@
         </div>
       </details></section>
       <p class="hint">The .NET interop example runs on the server. Only use this interface with code you trust.</p>
+      <section class="side-card"><p class="kicker">Learn</p><h2>Guided tutorial</h2>
+        <p id="tutorial-step"></p>
+        <details class="example-lesson"><summary>Hint</summary><p id="tutorial-hint"></p></details>
+        <div class="example-actions">
+          <button class="button" id="tutorial-load" type="button">Load step</button>
+          <button class="button" id="tutorial-check" type="button">Run and check</button>
+          <button class="button" id="tutorial-restart" type="button">Restart</button>
+        </div>
+        <p id="tutorial-status" role="status"></p>
+      </section>
+      <section class="side-card"><p class="kicker">Quick reference</p><h2>Common forms</h2>
+        <p><code>(define name value)</code> binds a value. <code>(lambda (x) body)</code> creates a function. Use <code>let</code> for local bindings, <code>if</code> for choices, and <code>map</code> or <code>filter</code> for lists. Select a template to insert it; use Suggest for symbol completions.</p>
+        <details class="example-lesson"><summary>Keyboard shortcuts</summary>
+          <p>Enter: run or continue an incomplete expression. Shift+Enter: new indented line. Ctrl/⌘+Enter: run selection or expression. Ctrl/⌘+/: toggle line comments. Alt+↑/↓: expression history in the primary editor.</p>
+        </details>
+      </section>
       <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions expire after inactivity and are shared by tabs in this browser.</p><span class="session-id" id="session-label">New session</span></section>
     </aside>
   </main>
+  <select id="completion" aria-label="Suggestions" size="6" hidden></select>
   <dialog id="docs-dialog" aria-labelledby="docs-title">
     <div class="docs-header">
       <h2 id="docs-title">Help &amp; documentation</h2>
@@ -279,9 +425,44 @@
       <article id="docs-content" tabindex="0"></article>
     </div>
   </dialog>
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <h2 id="rename-title">Rename identifier in editor buffers</h2>
+    <p>Replaces matching tokens in both buffers, including shadowed bindings and quoted symbols. Comments and strings are unchanged. The live session is not changed.</p>
+    <div class="dialog-controls">
+      <label>From <input id="rename-from" type="text"></label>
+      <label>To <input id="rename-to" type="text"></label>
+      <button class="button" id="rename-apply" type="button">Rename</button>
+      <button class="button" id="rename-cancel" type="button">Cancel</button>
+    </div>
+    <p id="rename-status" role="status"></p>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <h2 id="history-title">Expression history</h2>
+    <div class="dialog-controls">
+      <label for="history-search">Search history</label>
+      <input id="history-search" type="search" autocomplete="off">
+      <button class="button" id="history-close" type="button">Close</button>
+    </div>
+    <p id="history-status" role="status"></p>
+    <div id="history-results"></div>
+  </dialog>
+  <dialog id="modal-editor" class="modal-editor" aria-labelledby="modal-editor-title">
+    <h2 id="modal-editor-title">Vim / Emacs editor</h2>
+    <p>Edit the last-focused buffer. Apply copies changes back; Cancel discards them.</p>
+    <div class="dialog-controls">
+      <label for="keymap">Keybindings</label>
+      <select id="keymap"><option value="vim">Vim</option><option value="emacs">Emacs</option></select>
+      <button class="button" id="modal-editor-undo" type="button">Undo</button>
+      <button class="button" id="modal-editor-redo" type="button">Redo</button>
+      <button class="button" id="modal-editor-apply" type="button">Apply</button>
+      <button class="button" id="modal-editor-cancel" type="button">Cancel</button>
+    </div>
+    <textarea id="modal-editor-text" aria-label="Advanced editor"></textarea>
+  </dialog>
   <script type="module">
     import { analyzeScheme, bracketAtCaret } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
+    import { completions, completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory } from "./workspace.mjs";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -291,10 +472,35 @@
     const log = document.getElementById("log");
     const form = document.getElementById("form");
     const code = document.getElementById("code");
+    const secondaryCode = document.getElementById("secondary-code");
+    const splitEditor = document.getElementById("split-editor");
+    const toggleSplit = document.getElementById("toggle-split");
+    const runSecondary = document.getElementById("run-secondary");
+    const snippet = document.getElementById("snippet");
+    const completion = document.getElementById("completion");
+    const findTools = document.getElementById("find-tools");
+    const toggleFind = document.getElementById("toggle-find");
+    const findText = document.getElementById("find-text");
+    const replaceText = document.getElementById("replace-text");
+    const findStatus = document.getElementById("find-status");
+    const compareCode = document.getElementById("compare-code");
+    const profileCode = document.getElementById("profile-code");
+    const showStats = document.getElementById("show-stats");
+    let activeEditor = code;
+    let symbolNames = new Set(completions);
+    const editorHistories = new Map([[code, createEditorHistory(code.value)], [secondaryCode, createEditorHistory(secondaryCode.value)]]);
     const codeWrap = document.getElementById("code-wrap");
     const workspace = document.querySelector(".workspace");
+    const main = document.querySelector("main");
+    const sidebar = document.getElementById("learning-sidebar");
+    const toggleSidebar = document.getElementById("toggle-sidebar");
+    const toolsPanel = document.getElementById("tools-panel");
+    const toggleTools = document.getElementById("toggle-tools");
     const workspaceLayout = document.getElementById("workspace-layout");
     const editorWidth = document.getElementById("editor-width");
+    const panelDivider = document.getElementById("panel-divider");
+    const focusEditor = document.getElementById("focus-editor");
+    const focusConsole = document.getElementById("focus-console");
     const openFileButton = document.getElementById("open-file-button");
     const loadFileButton = document.getElementById("load-file-button");
     const highlight = document.getElementById("highlight");
@@ -317,6 +523,7 @@
     const next = document.getElementById("next");
     const fontSize = document.getElementById("font-size");
     const theme = document.getElementById("theme");
+    const draftRecovery = document.getElementById("draft-recovery");
     const fileInput = document.getElementById("load-file");
     let fileAction = "load";
     const docsDialog = document.getElementById("docs-dialog");
@@ -338,6 +545,7 @@
     let pauseExpires = 0;
     let analyzedText = null;
     let editorAnalysis;
+    let indentPositions = new Set();
     let editorErrorRange = null;
     let activeConsoleRun = null;
     let consoleRunNumber = 0;
@@ -372,7 +580,31 @@ Paused evaluations are cancelled after five minutes. Use the debugger controls o
 reset the session to stop a paused evaluation.
 
 Use **Open in editor** to edit a local file without evaluating it. Use **Load file**
-or \`:load\` to choose and evaluate one; server paths are not accepted.`;
+or \`:load\` to choose and evaluate one; server paths are not accepted.
+
+## Editor and learning
+
+Open **Editor tools** for templates, formatting, history search, undo/redo, identifier
+rename, file actions, and performance tools. Format code preserves the layout around
+comments while reflowing nested forms. Unsupported reader syntax and incomplete input are rejected.
+Rename is textual and does not change the live session. The separate Vim / Emacs
+editor applies changes back to the last-focused buffer. Open **Examples & tutorial**
+for examples and the guided tutorial, which checks expressions in the current session.
+Drag the divider (or use its arrow keys) to resize panels; **Focus** expands either
+panel. Suggestions appear at the caret: Up/Down selects, Enter or Tab accepts, and
+Escape dismisses. Use **Settings** for theme, text size, session reset, and opt-in
+per-tab draft recovery. Drafts are stored in the browser until cleared or the tab closes.
+
+## Results and performance
+
+Lists can be shown as trees or tables. A result such as
+\`(canvas 100 80 (rect 10 10 30 20 "#ff0000"))\` can be shown as a drawing;
+supported commands are line, rect, circle, and text with six-digit hex colors.
+Canvas data is limited to 2,048 pixels per dimension and 256 commands.
+The Runtime entry shows server elapsed time (including debugger pauses) and
+approximate process-wide allocations. Compare editors runs both expressions once
+in order, in this session, and may change its state. Profile expression runs
+\`:profile\`; it reports runtime statistics, not per-function timings.`;
 
     async function showDocs() {
       const selected = docsSelect.value;
@@ -518,6 +750,36 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       workspace.style.setProperty("--editor-width", `${editorWidth.value}fr`);
       workspace.style.setProperty("--console-width", `${100 - Number(editorWidth.value)}fr`);
       editorWidth.setAttribute("aria-valuetext", `${editorWidth.value}% editor, ${100 - Number(editorWidth.value)}% console`);
+      updateDivider();
+    }
+    function isSideBySide() {
+      return window.matchMedia("(min-width: 1200px)").matches && workspace.dataset.layout === "side-by-side";
+    }
+    function updateDivider() {
+      const sideBySide = isSideBySide();
+      const editorHeight = code.getBoundingClientRect().height;
+      const consoleHeight = log.getBoundingClientRect().height;
+      const total = editorHeight + consoleHeight;
+      const value = sideBySide ? Number(editorWidth.value) : total ? Math.round(editorHeight / total * 100) : 50;
+      panelDivider.setAttribute("aria-orientation", sideBySide ? "vertical" : "horizontal");
+      const minimum = sideBySide || !total ? 30 : Math.min(50, Math.round(400 * parseFloat(getComputedStyle(document.documentElement).fontSize) / total));
+      panelDivider.setAttribute("aria-valuemin", String(minimum));
+      panelDivider.setAttribute("aria-valuemax", String(100 - minimum));
+      panelDivider.setAttribute("aria-valuenow", String(value));
+      panelDivider.setAttribute("aria-valuetext", `${value}% editor, ${100 - value}% console`);
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem("lisp-stacked-panel-heights") || "null");
+      if (saved && Number.isFinite(saved.editor) && Number.isFinite(saved.console)
+        && saved.editor >= 64 && saved.editor <= 2000 && saved.console >= 64 && saved.console <= 2000) {
+        workspace.style.setProperty("--stacked-editor-height", `${saved.editor}px`);
+        workspace.style.setProperty("--stacked-console-height", `${saved.console}px`);
+        workspace.dataset.stackResized = "true";
+      } else if (saved) {
+        throw new Error("Invalid saved panel sizes");
+      }
+    } catch (error) {
+      setStatus(`Could not restore panel sizes: ${error.message}`, "error");
     }
     updateEditorWidth();
     editorWidth.addEventListener("input", () => {
@@ -528,6 +790,73 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
         setStatus(`Could not save editor width: ${error.message}`, "error");
       }
     });
+    function setEditorWidth(value) {
+      editorWidth.value = String(Math.max(30, Math.min(70, Math.round(value / 5) * 5)));
+      editorWidth.dispatchEvent(new Event("input"));
+    }
+    function setStackedHeight(editorHeight, total) {
+      const minimum = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      total = Math.max(total, minimum * 2);
+      editorHeight = Math.round(Math.max(minimum, Math.min(total - minimum, editorHeight)));
+      const consoleHeight = Math.round(total - editorHeight);
+      workspace.style.setProperty("--stacked-editor-height", `${editorHeight}px`);
+      workspace.style.setProperty("--stacked-console-height", `${consoleHeight}px`);
+      workspace.dataset.stackResized = "true";
+      updateDivider();
+      try {
+        localStorage.setItem("lisp-stacked-panel-heights", JSON.stringify({ editor: editorHeight, console: consoleHeight }));
+      } catch (error) {
+        setStatus(`Could not save panel sizes: ${error.message}`, "error");
+      }
+    }
+    let dividerDrag = null;
+    panelDivider.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      panelDivider.setPointerCapture(event.pointerId);
+      dividerDrag = { y: event.clientY, editorHeight: code.getBoundingClientRect().height,
+        total: code.getBoundingClientRect().height + log.getBoundingClientRect().height };
+      event.preventDefault();
+    });
+    panelDivider.addEventListener("pointermove", event => {
+      if (!panelDivider.hasPointerCapture(event.pointerId)) return;
+      if (isSideBySide()) {
+        const bounds = workspace.getBoundingClientRect();
+        setEditorWidth((event.clientX - bounds.left) / bounds.width * 100);
+      } else if (dividerDrag) {
+        setStackedHeight(dividerDrag.editorHeight + event.clientY - dividerDrag.y, dividerDrag.total);
+      }
+    });
+    panelDivider.addEventListener("pointerup", event => {
+      if (panelDivider.hasPointerCapture(event.pointerId)) panelDivider.releasePointerCapture(event.pointerId);
+      dividerDrag = null;
+    });
+    panelDivider.addEventListener("pointercancel", () => { dividerDrag = null; });
+    panelDivider.addEventListener("keydown", event => {
+      if (isSideBySide()) {
+        const values = { ArrowLeft: Number(editorWidth.value) - 5, ArrowRight: Number(editorWidth.value) + 5, Home: 30, End: 70 };
+        if (!(event.key in values)) return;
+        event.preventDefault();
+        setEditorWidth(values[event.key]);
+      } else {
+        const editorHeight = code.getBoundingClientRect().height;
+        const total = editorHeight + log.getBoundingClientRect().height;
+        const values = { ArrowUp: editorHeight - total * .05, ArrowDown: editorHeight + total * .05, Home: 0, End: total };
+        if (!(event.key in values)) return;
+        event.preventDefault();
+        setStackedHeight(values[event.key], total);
+      }
+    });
+    window.addEventListener("resize", updateDivider);
+    for (const [button, panel] of [[focusEditor, "editor"], [focusConsole, "console"]]) {
+      button.addEventListener("click", () => {
+        const focusing = workspace.dataset.focus !== panel;
+        if (focusing) workspace.dataset.focus = panel;
+        else delete workspace.dataset.focus;
+        button.setAttribute("aria-pressed", String(focusing));
+        button.textContent = focusing ? "Exit focus" : "Focus";
+        if (!focusing) requestAnimationFrame(updateDivider);
+      });
+    }
     theme.addEventListener("change", () => {
       document.documentElement.dataset.theme = theme.value;
       try {
@@ -538,6 +867,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     });
     fontSize.addEventListener("change", () => {
       document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
+      requestAnimationFrame(updateDivider);
       try {
         localStorage.setItem("lisp-font-size", fontSize.value);
       } catch (error) {
@@ -554,6 +884,77 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       status.dataset.state = state;
     }
 
+    function saveDrafts() {
+      if (!draftRecovery.checked) return;
+      try {
+        sessionStorage.setItem("lisp-drafts", JSON.stringify({ primary: code.value, secondary: secondaryCode.value }));
+      } catch (error) {
+        setStatus(`Could not save drafts: ${error.message}`, "error");
+      }
+    }
+
+    try {
+      draftRecovery.checked = sessionStorage.getItem("lisp-draft-recovery") === "enabled";
+      const saved = draftRecovery.checked ? sessionStorage.getItem("lisp-drafts") : null;
+      if (saved !== null) {
+        const drafts = JSON.parse(saved);
+        if (typeof drafts?.primary !== "string" || typeof drafts?.secondary !== "string") throw new Error("Invalid saved drafts");
+        code.value = drafts.primary;
+        secondaryCode.value = drafts.secondary;
+        for (const editor of [code, secondaryCode]) editorHistories.get(editor).record(editor.value, 0, 0);
+      }
+    } catch (error) {
+      draftRecovery.checked = false;
+      setStatus(`Could not restore drafts: ${error.message}`, "error");
+    }
+    draftRecovery.addEventListener("change", () => {
+      try {
+        if (draftRecovery.checked) {
+          sessionStorage.setItem("lisp-drafts", JSON.stringify({ primary: code.value, secondary: secondaryCode.value }));
+          sessionStorage.setItem("lisp-draft-recovery", "enabled");
+          setStatus("Draft recovery enabled for this tab");
+        } else {
+          sessionStorage.removeItem("lisp-draft-recovery");
+          sessionStorage.removeItem("lisp-drafts");
+          setStatus("Draft recovery disabled and saved drafts cleared");
+        }
+      } catch (error) {
+        draftRecovery.checked = !draftRecovery.checked;
+        setStatus(`Could not change draft recovery: ${error.message}`, "error");
+      }
+    });
+    document.getElementById("clear-drafts").addEventListener("click", () => {
+      try {
+        sessionStorage.removeItem("lisp-drafts");
+        setStatus("Saved drafts cleared; current editor contents are unchanged");
+      } catch (error) {
+        setStatus(`Could not clear drafts: ${error.message}`, "error");
+      }
+    });
+
+    function setSidebarOpen(open) {
+      sidebar.hidden = !open;
+      main.dataset.sidebar = open ? "open" : "closed";
+      toggleSidebar.setAttribute("aria-expanded", String(open));
+    }
+
+    setSidebarOpen(localStorage.getItem("lisp-sidebar") === "open");
+    toggleSidebar.addEventListener("click", () => {
+      const open = sidebar.hidden;
+      setSidebarOpen(open);
+      try {
+        localStorage.setItem("lisp-sidebar", open ? "open" : "closed");
+      } catch (error) {
+        setStatus(`Could not save sidebar preference: ${error.message}`, "error");
+      }
+      if (open && window.matchMedia("(max-width: 900px)").matches) sidebar.scrollIntoView({ block: "start" });
+    });
+    toggleTools.addEventListener("click", () => {
+      const open = toolsPanel.hidden;
+      toolsPanel.hidden = !open;
+      toggleTools.setAttribute("aria-expanded", String(open));
+    });
+
     function updateDebuggerControls() {
       for (const button of debuggerPanel.querySelectorAll("button")) {
         button.disabled = busy || !pause;
@@ -566,6 +967,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       const stacked = workspace.dataset.layout !== "stacked";
       workspace.dataset.layout = stacked ? "stacked" : "side-by-side";
       workspaceLayout.setAttribute("aria-pressed", String(stacked));
+      requestAnimationFrame(updateDivider);
       try {
         localStorage.setItem("lisp-workspace-layout", workspace.dataset.layout);
       } catch (error) {
@@ -576,6 +978,13 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     function setBusy(value, message = "Ready") {
       busy = value;
       submit.disabled = value;
+      runSecondary.disabled = value;
+      compareCode.disabled = value;
+      profileCode.disabled = value;
+      showStats.disabled = value;
+      document.getElementById("tutorial-load").disabled = value || tutorialIndex >= tutorialSteps.length;
+      document.getElementById("tutorial-check").disabled = value || tutorialIndex >= tutorialSteps.length;
+      document.getElementById("tutorial-restart").disabled = value;
       reset.disabled = value;
       updateDebuggerControls();
       syncConsoleControls();
@@ -598,6 +1007,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     function clearErrorLocation() {
       editorErrorRange = null;
       errorLocationStatus.textContent = "";
+      recordEditor(code);
       updateEditor();
     }
 
@@ -614,19 +1024,23 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       return Math.min(start + Math.max(0, column - 1), lineEnd < 0 ? text.length : lineEnd);
     }
 
-    function showErrorLocation(source, expression, editorOffset) {
+    function showErrorLocation(source, expression, editorOffset, editor = code) {
       if (!source) return;
       const location = `line ${source.startLine}, column ${source.startColumn}`;
       const sourceName = source.sourceName ? `${source.sourceName}: ` : "";
       errorLocationStatus.textContent = `Error at ${sourceName}${location}`;
       if (editorOffset === null || source.sourceName !== "<web>"
-        || code.value.slice(editorOffset, editorOffset + expression.length) !== expression) return;
+        || editor.value.slice(editorOffset, editorOffset + expression.length) !== expression) return;
       const start = editorOffset + offsetAtLineColumn(expression, source.startLine, source.startColumn);
       const end = editorOffset + offsetAtLineColumn(expression, source.endLine, source.endColumn);
-      editorErrorRange = { start, end: Math.max(start + 1, end) };
-      code.setSelectionRange(start, start);
-      code.focus({ preventScroll: true });
-      updateEditor();
+      if (editor === code) {
+        editorErrorRange = { start, end: Math.max(start + 1, end) };
+        updateEditor();
+      }
+      if (editor === secondaryCode && splitEditor.hidden) toggleSplit.click();
+      if (workspace.dataset.focus === "console") focusConsole.click();
+      editor.setSelectionRange(start, start);
+      editor.focus();
     }
 
     function updateEditor() {
@@ -634,6 +1048,10 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       if (text !== analyzedText) {
         editorAnalysis = analyzeScheme(text);
         analyzedText = text;
+        indentPositions = new Set();
+        for (const match of text.matchAll(/^ +/gm)) {
+          for (let index = 0; index < match[0].length; index += 2) indentPositions.add(match.index + index);
+        }
       }
       const selected = code.selectionStart !== code.selectionEnd;
       const bracket = bracketAtCaret(editorAnalysis, code.selectionStart, selected);
@@ -658,6 +1076,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
           if (start === end) continue;
           const classes = [];
           if (token.type) classes.push(`syntax-${token.type}`);
+          if (indentPositions.has(start) && text[start] === " ") classes.push("indent-guide");
           if (bracket && (start === bracket.position || start === bracket.match)) {
             classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
           }
@@ -698,10 +1117,47 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       if (index === historyIndex) return;
       historyIndex = index;
       code.value = index === history.length ? draft : history[index];
+      recordEditor(code);
       updateHistoryControls();
       updateEditor();
       code.focus();
     }
+
+    const historyDialog = document.getElementById("history-dialog");
+    const historySearch = document.getElementById("history-search");
+    const historyResults = document.getElementById("history-results");
+    const historyStatus = document.getElementById("history-status");
+    function renderHistory() {
+      const query = historySearch.value.toLowerCase();
+      const matches = history.map((expression, index) => ({ expression, index }))
+        .filter(item => item.expression.toLowerCase().includes(query)).reverse();
+      historyStatus.textContent = matches.length > 100 ? `${matches.length} matches; showing the most recent 100.` : `${matches.length} matches.`;
+      historyResults.replaceChildren();
+      for (const { expression, index } of matches.slice(0, 100)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button";
+        button.textContent = expression;
+        button.addEventListener("click", () => {
+          if (historyIndex === history.length) draft = code.value;
+          historyIndex = index;
+          code.value = expression;
+          clearErrorLocation();
+          updateHistoryControls();
+          historyDialog.close();
+          code.focus();
+        });
+        historyResults.appendChild(button);
+      }
+    }
+    document.getElementById("history-search-open").addEventListener("click", () => {
+      historySearch.value = "";
+      renderHistory();
+      historyDialog.showModal();
+      historySearch.focus();
+    });
+    document.getElementById("history-close").addEventListener("click", () => historyDialog.close());
+    historySearch.addEventListener("input", renderHistory);
 
     function consoleText(container) {
       return Array.from(container.querySelectorAll(".entry"), entry => {
@@ -782,8 +1238,110 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       const content = document.createElement("span");
       content.className = "entry-text";
       const outputText = String(text);
-      content.textContent = outputText.length > 10000 ? `${outputText.slice(0, 10000)}\n[Entry truncated]` : outputText;
+      const displayedText = outputText.length > 10000 ? `${outputText.slice(0, 10000)}\n[Entry truncated]` : outputText;
+      for (const segment of parseAnsi(displayedText)) {
+        const span = document.createElement("span");
+        if (typeof segment.foreground === "number") span.classList.add(`ansi-${segment.foreground}`);
+        else if (segment.foreground) span.style.color = segment.foreground;
+        if (typeof segment.background === "number") span.classList.add(`ansi-bg-${segment.background}`);
+        else if (segment.background) span.style.backgroundColor = segment.background;
+        if (segment.bold) span.classList.add("ansi-bold");
+        if (className === "result") {
+          for (const token of analyzeScheme(segment.text).tokens) {
+            const text = segment.text.slice(token.start, token.end);
+            if (!token.type && symbolNames.has(text) && !text.startsWith(":")) {
+              const link = document.createElement("a");
+              link.href = "#";
+              link.textContent = text;
+              link.title = `Show documentation for ${text}`;
+              link.addEventListener("click", event => {
+                event.preventDefault();
+                if (busy || pause) { setStatus("Finish the current evaluation before looking up documentation", "error"); return; }
+                submitExpression(`:doc ${text}`);
+              });
+              span.append(link);
+            } else span.append(document.createTextNode(text));
+          }
+        } else span.textContent = segment.text;
+        content.append(span);
+      }
       entry.append(heading, content);
+      if (className === "result") {
+        const parsed = parseListResult(outputText);
+        if (parsed) {
+          const drawing = parseCanvasResult(parsed);
+          const visual = document.createElement("div");
+          visual.className = "visual-result";
+          visual.hidden = true;
+          if (drawing) {
+            const canvas = document.createElement("canvas");
+            canvas.width = drawing.width;
+            canvas.height = drawing.height;
+            canvas.setAttribute("aria-label", "Drawing; the original Scheme data is available above");
+            const context = canvas.getContext("2d");
+            if (!context) visual.textContent = "Canvas rendering is unavailable in this browser.";
+            else {
+              for (const command of drawing.commands) {
+                const [x, y, a, b] = command.numbers;
+                context.strokeStyle = command.color;
+                context.fillStyle = command.color;
+                if (command.kind === "line") {
+                  context.beginPath();
+                  context.moveTo(x, y);
+                  context.lineTo(a, b);
+                  context.stroke();
+                } else if (command.kind === "rect") context.fillRect(x, y, a, b);
+                else if (command.kind === "circle") {
+                  context.beginPath();
+                  context.arc(x, y, a, 0, Math.PI * 2);
+                  context.fill();
+                } else context.fillText(command.text, x, y);
+              }
+              visual.append(canvas);
+            }
+          } else if (isTable(parsed)) {
+            const table = document.createElement("table");
+            table.setAttribute("aria-label", "Result table");
+            for (const row of parsed) {
+              const tr = table.insertRow();
+              for (const value of row) tr.insertCell().textContent = value;
+            }
+            visual.append(table);
+          } else {
+            const makeTree = values => {
+              const list = document.createElement("ul");
+              if (!values.length) {
+                const item = document.createElement("li");
+                item.textContent = "()";
+                list.append(item);
+              }
+              for (const value of values) {
+                const item = document.createElement("li");
+                if (Array.isArray(value)) item.append(makeTree(value));
+                else item.textContent = value;
+                list.append(item);
+              }
+              return list;
+            };
+            visual.append(makeTree(parsed));
+          }
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "button";
+          const showLabel = drawing ? "Show drawing" : isTable(parsed) ? "Show table" : "Show list tree";
+          button.textContent = showLabel;
+          button.setAttribute("aria-expanded", "false");
+          button.addEventListener("click", () => {
+            visual.hidden = !visual.hidden;
+            button.setAttribute("aria-expanded", String(!visual.hidden));
+            button.textContent = visual.hidden ? showLabel : "Hide visualization";
+          });
+          const controls = document.createElement("div");
+          controls.className = "visual-result";
+          controls.append(button);
+          entry.append(controls, visual);
+        }
+      }
       const container = activeConsoleRun ?? log;
       container.appendChild(entry);
       if (activeConsoleRun) {
@@ -800,6 +1358,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       updateConsoleFilter();
       syncConsoleControls();
       if (!entry.hidden) log.scrollTop = log.scrollHeight;
+      return entry;
     }
 
     async function post(url, body) {
@@ -903,6 +1462,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
             if (state.result.result !== null) append("result", "Result", state.result.result);
             setStatus("Ready");
           }
+          if (state.result.metrics) appendMetrics(state.result.metrics);
           endConsoleRun();
         }
       } catch (error) {
@@ -931,7 +1491,8 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       }
     }
 
-    async function runSubmission(expr, fileContent = null, editorOffset = null) {
+    async function runSubmission(expr, fileContent = null, editorOffset = null, sourceEditor = code) {
+      const sourceSnapshot = editorOffset === null ? null : sourceEditor.value;
       clearErrorLocation();
       beginConsoleRun(expr);
       append("prompt", "Input", expr);
@@ -940,8 +1501,10 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
       draft = code.value;
       updateHistoryControls();
       setBusy(true, "Evaluating…");
+      const requestStart = performance.now();
       let failed = false;
       let stopped = false;
+      let outcome = null;
       try {
         let data;
         const command = expr.split(/\s+/, 1)[0].toLowerCase();
@@ -983,26 +1546,45 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
         if (stopped && data.error === "evaluation interrupted by user") {
           append("output", "Debug", "Evaluation stopped.");
         } else if (data.error) {
-          append("error", "Error", data.error);
-          showErrorLocation(data.errorSource, expr, editorOffset);
+          const entry = append("error", "Error", data.error);
+          showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor);
+          if (editorOffset !== null && data.errorSource?.sourceName === "<web>"
+            && sourceSnapshot.slice(editorOffset, editorOffset + expr.length) === expr) {
+            const jump = document.createElement("button");
+            jump.type = "button";
+            jump.className = "button visual-result";
+            jump.textContent = `Go to error in ${sourceEditor === code ? "editor" : "second editor"}`;
+            jump.addEventListener("click", () => {
+              if (sourceEditor.value !== sourceSnapshot) {
+                setStatus("The editor has changed since this error; its location may no longer be valid", "error");
+                return;
+              }
+              showErrorLocation(data.errorSource, expr, editorOffset, sourceEditor);
+            });
+            entry.append(jump);
+          }
           failed = true;
         } else if (data.result !== null && data.result !== undefined) {
           append("result", "Result", data.result);
         }
+        if (data.metrics) appendMetrics(data.metrics);
         if (data.pause) showPause(data.pause);
+        outcome = data;
       } catch (error) {
         append("error", "Error", `Request failed: ${error.message}`);
         if (pause) schedulePauseTimeout(pause);
         failed = true;
       } finally {
+        append("output", "Time", `${(performance.now() - requestStart).toFixed(1)} ms request time (includes network)`);
         setBusy(false);
         if (failed) setStatus("Evaluation failed", "error");
         else if (pause) setStatus("Debugger paused");
         else if (stopped) setStatus("Evaluation stopped");
       }
+      return outcome;
     }
 
-    function submitExpression(value, editorBaseOffset = null) {
+    function submitExpression(value, editorBaseOffset = null, sourceEditor = code) {
       const expr = value.trim();
       if (!expr || busy) return;
       if (!pause && /^:load(?:\s|$)/i.test(expr)) {
@@ -1018,7 +1600,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
         return;
       }
       const leadingWhitespace = value.length - value.trimStart().length;
-      runSubmission(expr, null, editorBaseOffset === null ? null : editorBaseOffset + leadingWhitespace);
+      runSubmission(expr, null, editorBaseOffset === null ? null : editorBaseOffset + leadingWhitespace, sourceEditor);
     }
 
     function openFilePicker(action = "load") {
@@ -1044,6 +1626,453 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     runSelection.addEventListener("click", () => {
       submitExpression(code.value.slice(code.selectionStart, code.selectionEnd), code.selectionStart);
     });
+
+    function appendMetrics(metrics) {
+      append("output", "Runtime", `${metrics.elapsedMs.toFixed(3)} ms server elapsed; ${metrics.processAllocatedBytes.toLocaleString()} process-wide allocated bytes (approximate)`);
+    }
+
+    compareCode.addEventListener("click", async () => {
+      const expressions = [code.value.trim(), secondaryCode.value.trim()];
+      if (busy || pause) { setStatus("Finish the current evaluation before comparing", "error"); return; }
+      if (expressions.some(expression => !expression || expression.startsWith(":"))) {
+        setStatus("Enter a Scheme expression in each editor before comparing", "error");
+        return;
+      }
+      if (!confirm("Run both expressions once, in order, in the current session? Both can change session state.")) return;
+      setBusy(true, "Comparing expressions…");
+      const metrics = [];
+      try {
+        for (const [index, expression] of expressions.entries()) {
+          beginConsoleRun(`Comparison ${index + 1}: ${expression}`);
+          append("prompt", "Input", expression);
+          const result = await post("/api/eval", { sessionId, code: expression });
+          saveSession(result.sessionId);
+          if (result.output) append("output", "Output", result.output.replace(/\r?\n$/, ""));
+          if (result.result !== null && result.result !== undefined) append("result", "Result", result.result);
+          if (result.metrics) { metrics.push(result.metrics); appendMetrics(result.metrics); }
+          if (result.pause) {
+            showPause(result.pause);
+            throw new Error(index === 0
+              ? "Comparison paused in the first expression; the second was not run."
+              : "Comparison paused in the second expression.");
+          }
+          if (result.error) {
+            append("error", "Error", result.error);
+            throw new Error(`Comparison stopped after expression ${index + 1} failed.`);
+          }
+          if (!result.metrics) throw new Error(`Metrics unavailable for expression ${index + 1}.`);
+          endConsoleRun();
+        }
+        const difference = metrics[1].elapsedMs - metrics[0].elapsedMs;
+        append("output", "Compare", `Second minus first: ${difference.toFixed(3)} ms server elapsed. Each expression ran once; results may vary.`);
+        setStatus("Comparison complete");
+      } catch (error) {
+        append("error", "Error", error.message);
+        setStatus(error.message, "error");
+      } finally {
+        endConsoleRun();
+        const message = status.textContent;
+        const state = status.dataset.state;
+        setBusy(false);
+        setStatus(message, state);
+      }
+    });
+    profileCode.addEventListener("click", () => {
+      const expression = activeEditor.value.slice(activeEditor.selectionStart, activeEditor.selectionEnd).trim() || activeEditor.value.trim();
+      if (!expression || expression.startsWith(":")) { setStatus("Select or enter a Scheme expression to profile", "error"); return; }
+      if (confirm("Profile this expression? It will run once and may change session state.")) submitExpression(`:profile ${expression}`);
+    });
+    showStats.addEventListener("click", () => submitExpression(":stats"));
+
+    function recordEditor(editor) {
+      editorHistories.get(editor).record(editor.value, editor.selectionStart, editor.selectionEnd);
+      saveDrafts();
+    }
+    function restoreEditor(editor, direction) {
+      const snapshot = editorHistories.get(editor)[direction]();
+      if (!snapshot) { setStatus(`Nothing to ${direction}`); return; }
+      editor.value = snapshot.text;
+      editor.setSelectionRange(snapshot.start, snapshot.end);
+      saveDrafts();
+      if (editor === code) {
+        editorErrorRange = null;
+        errorLocationStatus.textContent = "";
+        updateEditor();
+      }
+      editor.focus();
+    }
+    for (const editor of [code, secondaryCode]) {
+      editor.addEventListener("focus", () => { activeEditor = editor; });
+      editor.addEventListener("input", () => recordEditor(editor));
+      editor.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
+          event.preventDefault();
+          restoreEditor(editor, event.key.toLowerCase() === "y" || event.shiftKey ? "redo" : "undo");
+        } else if ((event.ctrlKey || event.metaKey) && event.key === "/") {
+          event.preventDefault();
+          commentSelection(editor);
+        }
+      });
+    }
+
+    function editorChanged(editor) {
+      recordEditor(editor);
+      if (editor === code) clearErrorLocation();
+      editor.focus();
+    }
+
+    function commentSelection(editor) {
+      const { start, end, replacement } = toggleComments(editor.value, editor.selectionStart, editor.selectionEnd);
+      editor.setRangeText(replacement, start, end, "select");
+      editorChanged(editor);
+    }
+
+    toggleSplit.addEventListener("click", () => {
+      splitEditor.hidden = !splitEditor.hidden;
+      toggleSplit.setAttribute("aria-expanded", String(!splitEditor.hidden));
+      toggleSplit.textContent = splitEditor.hidden ? "Split editor" : "Hide second editor";
+      if (splitEditor.hidden && activeEditor === secondaryCode) {
+        activeEditor = code;
+        code.focus();
+      }
+    });
+    runSecondary.addEventListener("click", () => {
+      const selected = secondaryCode.value.slice(secondaryCode.selectionStart, secondaryCode.selectionEnd);
+      submitExpression(selected || secondaryCode.value, selected ? secondaryCode.selectionStart : 0, secondaryCode);
+    });
+    secondaryCode.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        runSecondary.click();
+      }
+    });
+    snippet.addEventListener("change", () => {
+      if (!snippet.value) return;
+      activeEditor.setRangeText(snippet.value, activeEditor.selectionStart, activeEditor.selectionEnd, "end");
+      snippet.value = "";
+      editorChanged(activeEditor);
+    });
+    document.getElementById("toggle-comment").addEventListener("click", () => commentSelection(activeEditor));
+    document.getElementById("undo-code").addEventListener("click", () => restoreEditor(activeEditor, "undo"));
+    document.getElementById("redo-code").addEventListener("click", () => restoreEditor(activeEditor, "redo"));
+    document.getElementById("format-code").addEventListener("click", () => {
+      try {
+        activeEditor.setRangeText(formatIndentation(activeEditor.value), 0, activeEditor.value.length, "end");
+        editorChanged(activeEditor);
+      } catch (error) {
+        setStatus(`Cannot indent code: ${error.message}`, "error");
+      }
+    });
+    document.getElementById("format-structure").addEventListener("click", () => {
+      try {
+        const formatted = formatScheme(activeEditor.value);
+        activeEditor.setRangeText(formatted, 0, activeEditor.value.length, "end");
+        editorChanged(activeEditor);
+        setStatus("Code formatted");
+      } catch (error) {
+        setStatus(`Cannot format code: ${error.message}`, "error");
+      }
+    });
+    const renameDialog = document.getElementById("rename-dialog");
+    document.getElementById("rename-code").addEventListener("click", () => {
+      document.getElementById("rename-from").value = activeEditor.value.slice(activeEditor.selectionStart, activeEditor.selectionEnd);
+      document.getElementById("rename-status").textContent = "";
+      renameDialog.showModal();
+    });
+    document.getElementById("rename-cancel").addEventListener("click", () => renameDialog.close());
+    document.getElementById("rename-apply").addEventListener("click", () => {
+      try {
+        const from = document.getElementById("rename-from").value;
+        const to = document.getElementById("rename-to").value;
+        const results = [code, secondaryCode].map(editor => renameIdentifiers(editor.value, from, to));
+        if (!results.some(result => result.count)) {
+          document.getElementById("rename-status").textContent = "No matching identifiers.";
+          return;
+        }
+        for (const [index, editor] of [code, secondaryCode].entries()) {
+          if (!results[index].count) continue;
+          editor.setRangeText(results[index].text, 0, editor.value.length, "end");
+          recordEditor(editor);
+        }
+        clearErrorLocation();
+        renameDialog.close();
+        activeEditor.focus();
+        setStatus(`Renamed ${results.reduce((total, result) => total + result.count, 0)} tokens in editor buffers`);
+      } catch (error) {
+        document.getElementById("rename-status").textContent = error.message;
+      }
+    });
+    const modalEditorDialog = document.getElementById("modal-editor");
+    const modalEditorOpen = document.getElementById("modal-editor-open");
+    const keymap = document.getElementById("keymap");
+    let modalEditor;
+    let modalTarget;
+    let modalOriginal;
+    modalEditorOpen.addEventListener("click", async () => {
+      modalEditorOpen.disabled = true;
+      try {
+        if (!modalEditor) {
+          await import("./vendor/editor.js");
+          modalEditor = window.CodeMirror.fromTextArea(document.getElementById("modal-editor-text"), {
+            mode: "scheme",
+            lineNumbers: true,
+            lineWrapping: true,
+            keyMap: keymap.value,
+          });
+        }
+        modalTarget = activeEditor;
+        modalOriginal = modalTarget.value;
+        modalEditor.setValue(modalOriginal);
+        modalEditor.clearHistory();
+        modalEditor.setOption("keyMap", keymap.value);
+        modalEditorDialog.showModal();
+        modalEditor.refresh();
+        modalEditor.focus();
+      } catch (error) {
+        setStatus(`Cannot open advanced editor: ${error.message}`, "error");
+      } finally {
+        modalEditorOpen.disabled = false;
+      }
+    });
+    keymap.addEventListener("change", () => {
+      if (modalEditor) { modalEditor.setOption("keyMap", keymap.value); modalEditor.focus(); }
+    });
+    document.getElementById("modal-editor-undo").addEventListener("click", () => modalEditor.undo());
+    document.getElementById("modal-editor-redo").addEventListener("click", () => modalEditor.redo());
+    document.getElementById("modal-editor-apply").addEventListener("click", () => {
+      modalTarget.setRangeText(modalEditor.getValue(), 0, modalTarget.value.length, "end");
+      editorChanged(modalTarget);
+      modalEditorDialog.close();
+      modalTarget.focus();
+    });
+    function discardModalChanges() {
+      return modalEditor.getValue() === modalOriginal || confirm("Discard changes in the advanced editor?");
+    }
+    document.getElementById("modal-editor-cancel").addEventListener("click", () => {
+      if (discardModalChanges()) modalEditorDialog.close();
+    });
+    modalEditorDialog.addEventListener("cancel", event => {
+      if (!discardModalChanges()) event.preventDefault();
+    });
+    toggleFind.addEventListener("click", () => {
+      findTools.hidden = !findTools.hidden;
+      toggleFind.setAttribute("aria-expanded", String(!findTools.hidden));
+      if (!findTools.hidden) findText.focus();
+    });
+    function findNext() {
+      const query = findText.value;
+      if (!query) { findStatus.textContent = "Enter text to find."; return false; }
+      let index = activeEditor.value.indexOf(query, activeEditor.selectionEnd);
+      if (index < 0) index = activeEditor.value.indexOf(query);
+      if (index < 0) { findStatus.textContent = "No matches."; return false; }
+      activeEditor.focus();
+      activeEditor.setSelectionRange(index, index + query.length);
+      if (activeEditor === code) updateEditor();
+      findStatus.textContent = "Match selected.";
+      return true;
+    }
+    document.getElementById("find-next").addEventListener("click", findNext);
+    document.getElementById("replace-next").addEventListener("click", () => {
+      if (!findText.value) { findStatus.textContent = "Enter text to find."; return; }
+      if (activeEditor.value.slice(activeEditor.selectionStart, activeEditor.selectionEnd) !== findText.value) {
+        findNext();
+        return;
+      }
+      activeEditor.setRangeText(replaceText.value, activeEditor.selectionStart, activeEditor.selectionEnd, "end");
+      editorChanged(activeEditor);
+      findStatus.textContent = "Replaced one match.";
+    });
+    document.getElementById("replace-all").addEventListener("click", () => {
+      const query = findText.value;
+      if (!query) { findStatus.textContent = "Enter text to find."; return; }
+      const parts = activeEditor.value.split(query);
+      if (parts.length === 1) { findStatus.textContent = "No matches."; return; }
+      activeEditor.setRangeText(parts.join(replaceText.value), 0, activeEditor.value.length, "end");
+      editorChanged(activeEditor);
+      findStatus.textContent = `Replaced ${parts.length - 1} matches.`;
+    });
+    let completionContext = null;
+    function hideSuggestions() {
+      completion.hidden = true;
+      if (completionContext) completionContext.editor.removeAttribute("aria-activedescendant");
+      completionContext = null;
+    }
+    function positionSuggestions(editor, caret) {
+      const bounds = editor.getBoundingClientRect();
+      const style = getComputedStyle(editor);
+      const mirror = document.createElement("div");
+      const copied = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing",
+        "textIndent", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+        "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"];
+      for (const property of copied) mirror.style[property] = style[property];
+      Object.assign(mirror.style, {
+        position: "fixed", visibility: "hidden", boxSizing: "border-box", borderStyle: "solid",
+        whiteSpace: "pre-wrap", overflowWrap: "break-word", top: `${bounds.top}px`,
+        left: `${bounds.left}px`, width: `${editor.clientWidth + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)}px`,
+      });
+      mirror.append(document.createTextNode(editor.value.slice(0, caret)));
+      const marker = document.createElement("span");
+      marker.textContent = "\u200b";
+      mirror.append(marker);
+      document.body.append(mirror);
+      const markerBounds = marker.getBoundingClientRect();
+      const x = markerBounds.left - editor.scrollLeft;
+      const y = markerBounds.bottom - editor.scrollTop;
+      mirror.remove();
+      const menuHeight = completion.offsetHeight;
+      completion.style.left = `${Math.max(4, Math.min(x, innerWidth - completion.offsetWidth - 4))}px`;
+      const top = y + menuHeight <= innerHeight ? y : markerBounds.top - editor.scrollTop - menuHeight;
+      completion.style.top = `${Math.max(4, Math.min(top, innerHeight - menuHeight - 4))}px`;
+    }
+    function selectSuggestion() {
+      if (!completion.value || !completionContext) return;
+      const { editor, start, end, prefix } = completionContext;
+      if (editor.value.slice(start, end) !== prefix || editor.selectionStart !== end || editor.selectionEnd !== end) {
+        hideSuggestions();
+        setStatus("Text changed; request suggestions again", "error");
+        return;
+      }
+      const value = completion.value;
+      hideSuggestions();
+      editor.setRangeText(value, start, end, "end");
+      editorChanged(editor);
+    }
+    function updateSuggestions(editor) {
+      const caret = editor.selectionStart;
+      const prefix = /[^\s()[\]";'`,]*$/.exec(editor.value.slice(0, caret))[0];
+      const allMatches = editor.selectionEnd === caret ? completionMatches(editor.value, caret, [...symbolNames]) : [];
+      const matches = allMatches.slice(0, 30);
+      hideSuggestions();
+      completion.replaceChildren();
+      if (!matches.length) return 0;
+      for (const [index, match] of matches.entries()) {
+        const option = new Option(match, match);
+        option.id = `completion-option-${index}`;
+        completion.add(option);
+      }
+      completion.selectedIndex = 0;
+      completionContext = { editor, start: caret - prefix.length, end: caret, prefix };
+      completion.hidden = false;
+      editor.setAttribute("aria-activedescendant", completion.options[0].id);
+      positionSuggestions(editor, caret);
+      return matches.length;
+    }
+    for (const editor of [code, secondaryCode]) {
+      editor.addEventListener("input", () => updateSuggestions(editor));
+      editor.addEventListener("scroll", () => {
+        if (completionContext?.editor === editor) positionSuggestions(editor, completionContext.end);
+      });
+      editor.addEventListener("keydown", event => {
+        if (completion.hidden || completionContext?.editor !== editor || event.isComposing
+          || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          hideSuggestions();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const direction = event.key === "ArrowDown" ? 1 : -1;
+          completion.selectedIndex = (completion.selectedIndex + direction + completion.options.length) % completion.options.length;
+          editor.setAttribute("aria-activedescendant", completion.options[completion.selectedIndex].id);
+        } else if (event.key === "Enter" || event.key === "Tab") {
+          event.preventDefault();
+          selectSuggestion();
+        }
+      });
+      editor.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (document.activeElement !== completion && document.activeElement !== editor) hideSuggestions();
+        }, 0);
+      });
+    }
+    document.getElementById("complete").addEventListener("click", async () => {
+      if (sessionId && !busy && !pause) {
+        const id = sessionId;
+        try {
+          const data = await post("/api/symbols", { sessionId: id });
+          if (id === sessionId) {
+            symbolNames = new Set([...completions, ...data.symbols]);
+            if (data.symbols.length === 4096) setStatus("Session symbol list is limited to 4096 entries");
+          }
+        } catch (error) {
+          setStatus(`Could not load session symbols: ${error.message}`, "error");
+          return;
+        }
+      }
+      const matches = updateSuggestions(activeEditor);
+      if (matches) activeEditor.focus();
+      else setStatus("No suggestions for the current prefix");
+    });
+    completion.addEventListener("change", selectSuggestion);
+    completion.addEventListener("click", selectSuggestion);
+    completion.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        const editor = completionContext?.editor;
+        hideSuggestions();
+        editor?.focus();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        selectSuggestion();
+      }
+    });
+    document.addEventListener("scroll", () => {
+      if (completionContext) positionSuggestions(completionContext.editor, completionContext.end);
+    }, true);
+    window.addEventListener("resize", () => {
+      if (completionContext) positionSuggestions(completionContext.editor, completionContext.end);
+    });
+
+    const tutorialSteps = [
+      { description: "1 of 3: Evaluate an arithmetic expression to get 6.", hint: "A procedure call has the operator first: (+ 1 2 3).", code: "(+ 1 2 3)", result: "6" },
+      { description: "2 of 3: Define a function called square.", hint: "A definition remains available for the next step.", code: "(define (square x) (* x x))", result: "square" },
+      { description: "3 of 3: Apply square to a list to get (1 4 9).", hint: "Use map with the square function and a quoted list.", code: "(map square '(1 2 3))", result: "(1 4 9)" },
+    ];
+    let tutorialIndex = 0;
+    const tutorialStatus = document.getElementById("tutorial-status");
+    function updateTutorial() {
+      const step = tutorialSteps[tutorialIndex];
+      document.getElementById("tutorial-step").textContent = step ? step.description : "Tutorial complete!";
+      document.getElementById("tutorial-hint").textContent = step ? step.hint : "Restart to try the steps again.";
+      document.getElementById("tutorial-load").disabled = !step;
+      document.getElementById("tutorial-check").disabled = !step;
+    }
+    document.getElementById("tutorial-load").addEventListener("click", () => {
+      const step = tutorialSteps[tutorialIndex];
+      if (!step || busy) return;
+      if (code.value.trim() && code.value !== step.code && !confirm("Replace the expression in the primary editor?")) return;
+      code.value = step.code;
+      clearErrorLocation();
+      code.focus();
+      tutorialStatus.textContent = "Edit the expression if you like, then run and check it.";
+    });
+    document.getElementById("tutorial-check").addEventListener("click", async () => {
+      const step = tutorialSteps[tutorialIndex];
+      if (!step || busy || pause) {
+        tutorialStatus.textContent = "Finish the current evaluation before continuing.";
+        return;
+      }
+      const expression = code.value.trim();
+      if (!expression || expression.startsWith(":")) {
+        tutorialStatus.textContent = "Enter a Scheme expression in the primary editor.";
+        return;
+      }
+      const result = await runSubmission(expression, null, code.value.indexOf(expression));
+      if (!result || result.error || result.pause) {
+        tutorialStatus.textContent = "The step did not finish successfully. See the console.";
+      } else if (result.result !== step.result) {
+        tutorialStatus.textContent = `Expected ${step.result}; try again or open the hint.`;
+      } else {
+        tutorialIndex++;
+        tutorialStatus.textContent = "Correct!";
+        updateTutorial();
+      }
+    });
+    document.getElementById("tutorial-restart").addEventListener("click", () => {
+      tutorialIndex = 0;
+      tutorialStatus.textContent = "Tutorial restarted; the interpreter session was not reset.";
+      updateTutorial();
+    });
+    updateTutorial();
 
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files[0];
@@ -1168,6 +2197,7 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     }
 
     code.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented) return;
       if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
         event.preventDefault();
         moveHistory(event.key === "ArrowUp" ? -1 : 1);
@@ -1228,6 +2258,8 @@ or \`:load\` to choose and evaluate one; server paths are not accepted.`;
     code.addEventListener("scroll", syncEditorScroll);
     document.addEventListener("selectionchange", () => {
       if (document.activeElement === code) updateEditor();
+      if (completionContext && (completionContext.editor.selectionStart !== completionContext.end
+        || completionContext.editor.selectionEnd !== completionContext.end)) hideSuggestions();
     });
     new ResizeObserver(resizeHighlight).observe(code);
     updateEditor();
