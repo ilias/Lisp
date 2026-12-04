@@ -83,6 +83,7 @@ At wide desktop sizes, the editor and console appear side by side; use **Stack p
 in the top bar to place the console below the editor, or adjust **Editor width** with the slider
 (including its arrow keys). Smaller screens stack them automatically. Drag the divider
 or use its arrow, Home, and End keys to resize the panels in either layout. Use
+the console's bottom-right resize handle to adjust its height directly. Use
 **Focus** on a panel to temporarily hide the other panel; use it again to return.
 Use **Settings** for **Text size**, **Theme** (dark or light), and session reset.
 The browser remembers text size, theme, panel width, and whether the

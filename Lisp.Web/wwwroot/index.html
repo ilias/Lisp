@@ -50,7 +50,7 @@
   .workspace[data-focus="editor"] > #form #buffer-panel { display: flex; flex: 1; }
   .workspace[data-focus="editor"] > #form .editor-panes { flex: 1; }
   .workspace[data-focus="editor"] > #form #code { height: 100%; }
-  .workspace[data-focus="console"] #log { height: max(12rem, calc(100vh - 9rem)); }
+  .workspace[data-focus="console"] #log { height: max(12rem, calc(100vh - 9rem)) !important; }
   .kicker { margin: 0 0 .35rem; color: var(--accent); font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   #status { color: var(--green); font-size: .75rem; overflow-wrap: anywhere; }
   #status[data-state="error"] { color: var(--red); }
@@ -78,7 +78,7 @@
   .console-filter { width: min(9rem, 100%); border: 1px solid var(--line); border-radius: .35rem; padding: .35rem .5rem; color: var(--text); background: var(--panel-alt); font-size: .7rem; }
   .console-limit { display: flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .7rem; }
   .console-limit input { width: 6rem; padding: .3rem; color: var(--text); background: var(--panel-alt); border: 1px solid var(--line); border-radius: .35rem; }
-  #log { height: clamp(9rem, 30vh, 28rem); overflow: auto; padding: .65rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+  #log { height: clamp(9rem, 30vh, 28rem); min-height: 4rem; overflow: auto; resize: vertical; padding: .65rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
   #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
   #console-filter-empty, #console-truncated { margin: 0; padding: .35rem .7rem; color: var(--muted); font-size: .8rem; }
   .console-run { border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
@@ -856,6 +856,7 @@ displayed text, including a truncation notice when applicable.`;
       const consoleHeight = Math.round(total - editorHeight);
       workspace.style.setProperty("--stacked-editor-height", `${editorHeight}px`);
       workspace.style.setProperty("--stacked-console-height", `${consoleHeight}px`);
+      log.style.height = "";
       workspace.dataset.stackResized = "true";
       updateDivider();
       try {
@@ -902,6 +903,7 @@ displayed text, including a truncation notice when applicable.`;
       }
     });
     window.addEventListener("resize", updateDivider);
+    new ResizeObserver(updateDivider).observe(log);
     for (const [button, panel] of [[focusEditor, "editor"], [focusConsole, "console"]]) {
       button.addEventListener("click", () => {
         const focusing = workspace.dataset.focus !== panel;
