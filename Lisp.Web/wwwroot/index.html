@@ -35,9 +35,9 @@
   main[data-sidebar="open"] { grid-template-columns: minmax(0, 1fr) 19rem; }
   .workspace, aside { min-width: 0; }
   .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .6rem; }
-  .intro { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; }
   .workspace-actions { display: flex; align-items: center; gap: .5rem; }
   .width-control { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .75rem; }
+  .width-control[hidden] { display: none; }
   .width-control input { width: 6rem; accent-color: var(--accent); }
   .panel-divider { height: .5rem; margin-block: -.3rem; cursor: row-resize; touch-action: none; border-radius: .3rem; background: var(--line); }
   .panel-divider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -47,6 +47,7 @@
   .workspace[data-layout="stacked"][data-stack-resized]:not([data-focus]) #log { height: var(--stacked-console-height); }
   .workspace[data-focus="editor"] > #form { display: flex; flex-direction: column; min-height: max(20rem, calc(100vh - 9rem)); }
   .workspace[data-focus="editor"] > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
+  .workspace[data-focus="editor"] > #form #buffer-panel { display: flex; flex: 1; }
   .workspace[data-focus="editor"] > #form .editor-panes { flex: 1; }
   .workspace[data-focus="editor"] > #form #code { height: 100%; }
   .workspace[data-focus="console"] #log { height: max(12rem, calc(100vh - 9rem)); }
@@ -75,15 +76,19 @@
   .console-header .panel-actions { gap: .3rem; }
   .console-header .button { padding: .38rem .55rem; font-size: .7rem; }
   .console-filter { width: min(9rem, 100%); border: 1px solid var(--line); border-radius: .35rem; padding: .35rem .5rem; color: var(--text); background: var(--panel-alt); font-size: .7rem; }
+  .console-limit { display: flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .7rem; }
+  .console-limit input { width: 6rem; padding: .3rem; color: var(--text); background: var(--panel-alt); border: 1px solid var(--line); border-radius: .35rem; }
   #log { height: clamp(9rem, 30vh, 28rem); overflow: auto; padding: .65rem; font: .85rem/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
   #log:empty::before { content: "Your results will appear here. Run an expression to get started."; color: var(--muted); }
-  #console-filter-empty { margin: 0; padding: 0 1rem 1rem; color: var(--muted); font-size: .8rem; }
+  #console-filter-empty, #console-truncated { margin: 0; padding: .35rem .7rem; color: var(--muted); font-size: .8rem; }
   .console-run { border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
   .console-run + .console-run, .console-run + .entry, .entry + .console-run { margin-top: .65rem; }
   .console-run summary { padding: .55rem .7rem; color: var(--accent); cursor: pointer; font-size: .78rem; font-weight: 600; }
   .console-run-content { padding: 0 .7rem .65rem; }
+  .console-run-actions { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 .7rem .4rem; }
   .console-run .entry { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .entry { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .75rem; padding: .35rem 0; }
+  .entry[hidden] { display: none; }
   .entry + .prompt { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
   .entry-label { color: var(--muted); font: 700 .65rem/2 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
   .entry-text { white-space: pre-wrap; }
@@ -92,6 +97,11 @@
   .error .entry-text { color: var(--red); }
   .entry-text a { color: inherit; text-decoration: underline; }
   .editor-wrap { padding: .55rem; }
+  .buffer-bar, #buffer-tabs { display: flex; align-items: center; gap: .3rem; }
+  .buffer-bar { margin-bottom: .45rem; }
+  #buffer-tabs { flex: 1; min-width: 0; overflow-x: auto; }
+  #buffer-tabs .button { white-space: nowrap; }
+  #buffer-tabs [aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
   .code-wrap { position: relative; border-radius: .4rem; background: var(--surface); }
   #code, #highlight { margin: 0; border: 1px solid transparent; padding: .65rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
   #code { position: relative; display: block; width: 100%; min-height: 8rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
@@ -208,11 +218,11 @@
   @media (min-width: 1200px) {
     .workspace { grid-template-columns: minmax(0, var(--editor-width, 50fr)) .6rem minmax(0, var(--console-width, 50fr)); gap: .3rem; }
     .workspace[data-layout="stacked"], .workspace[data-focus] { grid-template-columns: minmax(0, 1fr); }
-    .workspace[data-layout="stacked"] .width-control { display: none; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > .panel-divider { height: auto; margin: 0; cursor: col-resize; }
     .workspace[data-layout="side-by-side"] #code { min-height: 0; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > #form { display: flex; flex-direction: column; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .editor-wrap { display: flex; flex: 1; flex-direction: column; }
+    .workspace[data-layout="side-by-side"]:not([data-focus]) > #form #buffer-panel { display: flex; flex: 1; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .editor-panes { flex: 1; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > #form .code-wrap { flex: 1; min-height: 9rem; }
     .workspace[data-layout="side-by-side"]:not([data-focus]) > #form #code { height: 100%; min-height: 0; }
@@ -221,7 +231,7 @@
     .workspace[data-layout="side-by-side"]:not([data-focus]) #log { height: clamp(18rem, calc(100vh - 12rem), 60rem); }
   }
   @media (max-width: 1199px) {
-    .intro { display: none; }
+    .workspace-actions { display: none; }
     .workspace[data-stack-resized]:not([data-focus]) #code { height: var(--stacked-editor-height); min-height: 4rem; }
     .workspace[data-stack-resized]:not([data-focus]) #log { height: var(--stacked-console-height); }
   }
@@ -247,6 +257,10 @@
       <div class="brand"><div class="mark" aria-hidden="true">λ</div><h1>Lisp Lab</h1></div>
       <div class="header-actions">
         <span id="status" role="status">Ready</span>
+        <div class="workspace-actions">
+          <label class="width-control" for="editor-width">Editor width <input id="editor-width" type="range" min="30" max="70" value="50" step="5" aria-label="Editor width percentage" aria-controls="form"></label>
+          <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
+        </div>
         <button class="button" id="toggle-sidebar" type="button" aria-expanded="false" aria-controls="learning-sidebar">Examples &amp; tutorial</button>
         <button class="button" id="open-docs" type="button">Help &amp; docs</button>
         <details class="settings">
@@ -271,12 +285,6 @@
   </header>
   <main>
     <section class="workspace" aria-label="Workspace">
-      <div class="intro">
-        <div class="workspace-actions">
-          <label class="width-control" for="editor-width">Editor width <input id="editor-width" type="range" min="30" max="70" value="50" step="5" aria-label="Editor width percentage" aria-controls="form"></label>
-          <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
-        </div>
-      </div>
       <section class="debugger-panel" id="debugger-panel" aria-label="Paused evaluation" hidden>
         <div class="debugger-summary">
           <div><strong>Debugger paused</strong> <span id="debugger-location"></span></div>
@@ -298,6 +306,13 @@
       <form class="panel" id="form">
         <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
         <div class="editor-wrap">
+          <div class="buffer-bar">
+            <div id="buffer-tabs" role="tablist" aria-label="Editor tabs"></div>
+            <button class="button" id="new-buffer" type="button" aria-label="New editor tab" title="New editor tab">+</button>
+            <button class="button" id="rename-buffer" type="button">Rename</button>
+            <button class="button" id="close-buffer" type="button">Close</button>
+          </div>
+          <div id="buffer-panel" role="tabpanel">
           <div class="editor-panes">
             <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion" autofocus></textarea></div>
             <div id="split-editor" hidden>
@@ -306,9 +321,11 @@
               <button class="button" id="run-secondary" type="button">Run second expression or selection</button>
             </div>
           </div>
+          </div>
           <div class="editor-footer">
             <div class="actions">
               <button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button>
+              <button class="button" id="stop-evaluation" type="button" disabled hidden>Stop</button>
               <button class="button" id="run-selection" type="button" disabled>Run selection</button>
               <button class="button" id="toggle-tools" type="button" aria-expanded="false" aria-controls="tools-panel">Editor tools</button>
               <button class="button" id="complete" type="button">Suggest</button>
@@ -355,7 +372,7 @@
               <button class="button" id="replace-all" type="button">Replace all</button>
               <span id="find-status" role="status"></span>
             </div>
-            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
+            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
           </div>
           <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for an indented line; brackets and quotes auto-pair; Ctrl or Command + Enter to run selection; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
@@ -363,7 +380,8 @@
       </form>
       <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
       <section class="panel" id="console-panel" aria-labelledby="console-title">
-        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button><button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button></div></div>
+        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><label class="console-limit" for="output-lines">Max lines <input id="output-lines" type="number" min="1" max="9007199254740991" step="1" value="1000"></label><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button><button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button></div></div>
+        <p id="console-truncated" hidden>Console output truncated. Increase Max lines to see more retained output.</p>
         <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
         <p id="console-filter-empty" hidden>No matching console entries.</p>
       </section>
@@ -462,10 +480,11 @@
   <script type="module">
     import { analyzeScheme, bracketAtCaret } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory } from "./workspace.mjs";
+    import { completions, completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
+    let activeOperation = null;
     const history = [];
     let historyIndex = 0;
     let draft = "";
@@ -488,7 +507,22 @@
     const showStats = document.getElementById("show-stats");
     let activeEditor = code;
     let symbolNames = new Set(completions);
-    const editorHistories = new Map([[code, createEditorHistory(code.value)], [secondaryCode, createEditorHistory(secondaryCode.value)]]);
+    function newIdentifier() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
+    }
+    function createBuffer(name, primary = "", secondary = "") {
+      return { id: newIdentifier(), name, primary, secondary, primaryHistory: createEditorHistory(primary),
+        secondaryHistory: createEditorHistory(secondary), primaryStart: 0, primaryEnd: 0, secondaryStart: 0,
+        secondaryEnd: 0, primaryScroll: 0, secondaryScroll: 0, historyIndex: history.length, historyAtEnd: true, draft: primary };
+    }
+    let buffers = [createBuffer("Tab 1")];
+    let currentBuffer = buffers[0];
+    const editorHistories = new Map([[code, currentBuffer.primaryHistory], [secondaryCode, currentBuffer.secondaryHistory]]);
+    const bufferTabs = document.getElementById("buffer-tabs");
+    const bufferPanel = document.getElementById("buffer-panel");
+    const newBuffer = document.getElementById("new-buffer");
+    const renameBuffer = document.getElementById("rename-buffer");
+    const closeBuffer = document.getElementById("close-buffer");
     const codeWrap = document.getElementById("code-wrap");
     const workspace = document.querySelector(".workspace");
     const main = document.querySelector("main");
@@ -511,11 +545,13 @@
     const status = document.getElementById("status");
     const sessionLabel = document.getElementById("session-label");
     const submit = form.querySelector("button[type=submit]");
+    const stopEvaluation = document.getElementById("stop-evaluation");
     const reset = document.getElementById("reset");
     const clear = document.getElementById("clear");
     const copy = document.getElementById("copy");
     const consoleSearch = document.getElementById("console-search");
     const consoleFilterEmpty = document.getElementById("console-filter-empty");
+    const consoleTruncated = document.getElementById("console-truncated");
     const runExample = document.getElementById("run-example");
     const copyExample = document.getElementById("copy-example");
     const exampleSelection = document.getElementById("example-selection");
@@ -523,6 +559,7 @@
     const next = document.getElementById("next");
     const fontSize = document.getElementById("font-size");
     const theme = document.getElementById("theme");
+    const outputLines = document.getElementById("output-lines");
     const draftRecovery = document.getElementById("draft-recovery");
     const fileInput = document.getElementById("load-file");
     let fileAction = "load";
@@ -580,7 +617,9 @@ Paused evaluations are cancelled after five minutes. Use the debugger controls o
 reset the session to stop a paused evaluation.
 
 Use **Open in editor** to edit a local file without evaluating it. Use **Load file**
-or \`:load\` to choose and evaluate one; server paths are not accepted.
+or \`:load\` to choose and evaluate one; server paths are not accepted. **Stop**
+requests cancellation of a running evaluation. Cancellation is cooperative:
+blocking .NET calls may take longer, and completed side effects are not undone.
 
 ## Editor and learning
 
@@ -590,10 +629,13 @@ comments while reflowing nested forms. Unsupported reader syntax and incomplete 
 Rename is textual and does not change the live session. The separate Vim / Emacs
 editor applies changes back to the last-focused buffer. Open **Examples & tutorial**
 for examples and the guided tutorial, which checks expressions in the current session.
+Use the editor tabs to keep separate primary and secondary buffers; they share the
+same interpreter session. **Save editor** downloads the last-focused buffer.
 Drag the divider (or use its arrow keys) to resize panels; **Focus** expands either
 panel. Suggestions appear at the caret: Up/Down selects, Enter or Tab accepts, and
 Escape dismisses. Use **Settings** for theme, text size, session reset, and opt-in
-per-tab draft recovery. Drafts are stored in the browser until cleared or the tab closes.
+draft recovery for all editor tabs. Drafts are stored in browser session storage until
+cleared or the browser tab closes; duplicated browser tabs may inherit a copy.
 
 ## Results and performance
 
@@ -604,7 +646,12 @@ Canvas data is limited to 2,048 pixels per dimension and 256 commands.
 The Runtime entry shows server elapsed time (including debugger pauses) and
 approximate process-wide allocations. Compare editors runs both expressions once
 in order, in this session, and may change its state. Profile expression runs
-\`:profile\`; it reports runtime statistics, not per-function timings.`;
+\`:profile\`; it reports runtime statistics, not per-function timings. Copy or rerun
+individual console runs, or use **Export console** to download the retained output.
+Rerunning asks for confirmation because side effects happen again. The console's
+**Max lines** controls the total displayed text lines across retained entries. Newer
+entries take priority; increase the limit to see more. Copy and export use the
+displayed text, including a truncation notice when applicable.`;
 
     async function showDocs() {
       const selected = docsSelect.value;
@@ -741,9 +788,17 @@ in order, in this session, and may change its state. Profile expression runs
     const savedTheme = localStorage.getItem("lisp-theme");
     theme.value = savedTheme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = theme.value;
+    const savedOutputLines = localStorage.getItem("lisp-output-lines");
+    let outputLineLimit = 1000;
+    if (savedOutputLines !== null && /^\d+$/.test(savedOutputLines)
+      && Number.isSafeInteger(Number(savedOutputLines)) && Number(savedOutputLines) > 0) {
+      outputLineLimit = Number(savedOutputLines);
+      outputLines.value = String(outputLineLimit);
+    }
     const savedWorkspaceLayout = localStorage.getItem("lisp-workspace-layout");
     workspace.dataset.layout = savedWorkspaceLayout === "stacked" ? "stacked" : "side-by-side";
     workspaceLayout.setAttribute("aria-pressed", String(workspace.dataset.layout === "stacked"));
+    editorWidth.closest(".width-control").hidden = workspace.dataset.layout === "stacked";
     const savedEditorWidth = Number(localStorage.getItem("lisp-editor-width"));
     if (savedEditorWidth >= 30 && savedEditorWidth <= 70 && savedEditorWidth % 5 === 0) editorWidth.value = String(savedEditorWidth);
     function updateEditorWidth() {
@@ -884,10 +939,119 @@ in order, in this session, and may change its state. Profile expression runs
       status.dataset.state = state;
     }
 
+    function captureBuffer() {
+      Object.assign(currentBuffer, {
+        primary: code.value, secondary: secondaryCode.value,
+        primaryStart: code.selectionStart, primaryEnd: code.selectionEnd,
+        secondaryStart: secondaryCode.selectionStart, secondaryEnd: secondaryCode.selectionEnd,
+        primaryScroll: code.scrollTop, secondaryScroll: secondaryCode.scrollTop,
+        historyIndex, historyAtEnd: historyIndex === history.length, draft,
+      });
+    }
+
+    function syncBufferControls() {
+      newBuffer.disabled = busy || buffers.length >= 50;
+      renameBuffer.disabled = busy;
+      closeBuffer.disabled = busy || buffers.length === 1;
+      for (const button of bufferTabs.querySelectorAll("button")) button.disabled = busy;
+    }
+
+    function renderBuffers() {
+      bufferTabs.replaceChildren();
+      for (const buffer of buffers) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button";
+        button.id = `buffer-${buffer.id}`;
+        button.setAttribute("role", "tab");
+        button.setAttribute("aria-controls", "buffer-panel");
+        button.setAttribute("aria-selected", String(buffer === currentBuffer));
+        button.tabIndex = buffer === currentBuffer ? 0 : -1;
+        button.textContent = buffer.name;
+        button.addEventListener("click", () => activateBuffer(buffer));
+        button.addEventListener("keydown", event => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const index = buffers.indexOf(buffer);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? buffers.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + buffers.length) % buffers.length;
+          activateBuffer(buffers[next]);
+          bufferTabs.querySelector('[aria-selected="true"]').focus();
+        });
+        bufferTabs.append(button);
+      }
+      bufferPanel.setAttribute("aria-labelledby", `buffer-${currentBuffer.id}`);
+      syncBufferControls();
+    }
+
+    function activateBuffer(buffer) {
+      if (busy || buffer === currentBuffer) return;
+      captureBuffer();
+      hideSuggestions();
+      currentBuffer = buffer;
+      code.value = buffer.primary;
+      secondaryCode.value = buffer.secondary;
+      editorHistories.set(code, buffer.primaryHistory);
+      editorHistories.set(secondaryCode, buffer.secondaryHistory);
+      code.setSelectionRange(buffer.primaryStart, buffer.primaryEnd);
+      secondaryCode.setSelectionRange(buffer.secondaryStart, buffer.secondaryEnd);
+      code.scrollTop = buffer.primaryScroll;
+      secondaryCode.scrollTop = buffer.secondaryScroll;
+      historyIndex = buffer.historyAtEnd ? history.length : Math.min(buffer.historyIndex, history.length);
+      draft = buffer.draft;
+      activeEditor = code;
+      editorErrorRange = null;
+      errorLocationStatus.textContent = "";
+      updateHistoryControls();
+      updateEditor();
+      renderBuffers();
+      saveDrafts();
+    }
+
+    newBuffer.addEventListener("click", () => {
+      if (busy || buffers.length >= 50) return;
+      let number = 1;
+      while (buffers.some(buffer => buffer.name === `Tab ${number}`)) number++;
+      const buffer = createBuffer(`Tab ${number}`);
+      buffers.push(buffer);
+      activateBuffer(buffer);
+      code.focus();
+    });
+    renameBuffer.addEventListener("click", () => {
+      const name = prompt("Name this editor tab:", currentBuffer.name);
+      if (name === null) return;
+      if (!name.trim() || name.trim().length > 80) {
+        setStatus("Tab name must be between 1 and 80 characters", "error");
+        return;
+      }
+      currentBuffer.name = name.trim();
+      renderBuffers();
+      saveDrafts();
+    });
+    closeBuffer.addEventListener("click", () => {
+      if (busy || buffers.length === 1) return;
+      captureBuffer();
+      if ((currentBuffer.primary || currentBuffer.secondary) && !confirm(`Close ${currentBuffer.name} and discard both editor buffers?`)) return;
+      const index = buffers.indexOf(currentBuffer);
+      const next = buffers[index === buffers.length - 1 ? index - 1 : index + 1];
+      activateBuffer(next);
+      buffers.splice(index, 1);
+      renderBuffers();
+      saveDrafts();
+    });
+
+    function serializeDrafts() {
+      captureBuffer();
+      return JSON.stringify({
+        tabs: buffers.map(buffer => ({ name: buffer.name, primary: buffer.primary, secondary: buffer.secondary })),
+        active: buffers.indexOf(currentBuffer),
+      });
+    }
+
     function saveDrafts() {
       if (!draftRecovery.checked) return;
       try {
-        sessionStorage.setItem("lisp-drafts", JSON.stringify({ primary: code.value, secondary: secondaryCode.value }));
+        sessionStorage.setItem("lisp-drafts", serializeDrafts());
       } catch (error) {
         setStatus(`Could not save drafts: ${error.message}`, "error");
       }
@@ -898,10 +1062,20 @@ in order, in this session, and may change its state. Profile expression runs
       const saved = draftRecovery.checked ? sessionStorage.getItem("lisp-drafts") : null;
       if (saved !== null) {
         const drafts = JSON.parse(saved);
-        if (typeof drafts?.primary !== "string" || typeof drafts?.secondary !== "string") throw new Error("Invalid saved drafts");
-        code.value = drafts.primary;
-        secondaryCode.value = drafts.secondary;
-        for (const editor of [code, secondaryCode]) editorHistories.get(editor).record(editor.value, 0, 0);
+        const entries = Array.isArray(drafts?.tabs) ? drafts.tabs : [drafts];
+        if (!entries.length || entries.length > 50 || entries.some(entry =>
+          typeof entry?.primary !== "string" || typeof entry?.secondary !== "string"
+          || (entry.name !== undefined && (typeof entry.name !== "string" || !entry.name.trim() || entry.name.length > 80))))
+          throw new Error("Invalid saved drafts");
+        if (drafts.tabs && (!Number.isInteger(drafts.active) || drafts.active < 0 || drafts.active >= entries.length))
+          throw new Error("Invalid saved active tab");
+        buffers = entries.map((entry, index) => createBuffer(entry.name ?? `Tab ${index + 1}`, entry.primary, entry.secondary));
+        currentBuffer = buffers[drafts.tabs ? drafts.active : 0];
+        code.value = currentBuffer.primary;
+        secondaryCode.value = currentBuffer.secondary;
+        editorHistories.set(code, currentBuffer.primaryHistory);
+        editorHistories.set(secondaryCode, currentBuffer.secondaryHistory);
+        draft = currentBuffer.draft;
       }
     } catch (error) {
       draftRecovery.checked = false;
@@ -910,7 +1084,7 @@ in order, in this session, and may change its state. Profile expression runs
     draftRecovery.addEventListener("change", () => {
       try {
         if (draftRecovery.checked) {
-          sessionStorage.setItem("lisp-drafts", JSON.stringify({ primary: code.value, secondary: secondaryCode.value }));
+          sessionStorage.setItem("lisp-drafts", serializeDrafts());
           sessionStorage.setItem("lisp-draft-recovery", "enabled");
           setStatus("Draft recovery enabled for this tab");
         } else {
@@ -967,6 +1141,7 @@ in order, in this session, and may change its state. Profile expression runs
       const stacked = workspace.dataset.layout !== "stacked";
       workspace.dataset.layout = stacked ? "stacked" : "side-by-side";
       workspaceLayout.setAttribute("aria-pressed", String(stacked));
+      editorWidth.closest(".width-control").hidden = stacked;
       requestAnimationFrame(updateDivider);
       try {
         localStorage.setItem("lisp-workspace-layout", workspace.dataset.layout);
@@ -977,6 +1152,7 @@ in order, in this session, and may change its state. Profile expression runs
 
     function setBusy(value, message = "Ready") {
       busy = value;
+      syncBufferControls();
       submit.disabled = value;
       runSecondary.disabled = value;
       compareCode.disabled = value;
@@ -1160,17 +1336,52 @@ in order, in this session, and may change its state. Profile expression runs
     historySearch.addEventListener("input", renderHistory);
 
     function consoleText(container) {
-      return Array.from(container.querySelectorAll(".entry"), entry => {
+      const entries = Array.from(container.querySelectorAll(".entry"));
+      const omitted = entries.some(entry => entry.dataset.limitOmitted === "true" || entry.dataset.limitPartial === "true");
+      const text = entries.filter(entry => entry.dataset.limitOmitted !== "true").map(entry => {
         const label = entry.querySelector(".entry-label")?.textContent ?? "";
         const content = entry.querySelector(".entry-text")?.textContent ?? "";
         return `${label}: ${content}`;
-      }).join("\n");
+      });
+      if (omitted) text.unshift("[Console output truncated]");
+      return text.join("\n");
     }
+
+    function downloadText(name, text) {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("save-editor").addEventListener("click", () => {
+      try {
+        downloadText("lisp-expression.scm", activeEditor.value);
+        setStatus("Editor download started");
+      } catch (error) {
+        setStatus(`Editor download failed: ${error.message}`, "error");
+      }
+    });
+    document.getElementById("export-console").addEventListener("click", () => {
+      try {
+        downloadText("lisp-console.txt", consoleText(log));
+        setStatus("Console download started");
+      } catch (error) {
+        setStatus(`Console export failed: ${error.message}`, "error");
+      }
+    });
 
     function syncConsoleControls() {
       const hasEntries = Boolean(log.querySelector(".entry"));
       clear.disabled = busy || !hasEntries;
       copy.disabled = busy || !hasEntries;
+      document.getElementById("export-console").disabled = busy || !hasEntries;
+      for (const button of log.querySelectorAll(".console-run-copy")) button.disabled = busy;
+      for (const button of log.querySelectorAll(".console-run-again")) button.disabled = busy || Boolean(pause);
     }
 
     function updateExampleControls() {
@@ -1184,16 +1395,18 @@ in order, in this session, and may change its state. Profile expression runs
       let visibleEntries = 0;
       for (const item of log.children) {
         if (item.classList.contains("console-run")) {
-          const entries = Array.from(item.querySelectorAll(".entry"));
+          const allEntries = Array.from(item.querySelectorAll(".entry"));
+          const entries = allEntries.filter(entry => entry.dataset.limitOmitted !== "true");
           const matching = entries.filter(entry => entry.textContent.toLocaleLowerCase().includes(query));
           const summaryMatch = item.querySelector("summary").textContent.toLocaleLowerCase().includes(query);
-          const visible = !query || summaryMatch || matching.length > 0;
+          const visible = entries.length > 0 && (!query || summaryMatch || matching.length > 0);
           item.hidden = !visible;
           if (query && visible) item.open = true;
-          for (const entry of entries) entry.hidden = Boolean(query && !summaryMatch && !matching.includes(entry));
+          for (const entry of allEntries) entry.hidden = entry.dataset.limitOmitted === "true"
+            || Boolean(query && !summaryMatch && !matching.includes(entry));
           visibleEntries += query && !summaryMatch ? matching.length : visible ? entries.length : 0;
         } else {
-          const visible = !query || item.textContent.toLocaleLowerCase().includes(query);
+          const visible = item.dataset.limitOmitted !== "true" && (!query || item.textContent.toLocaleLowerCase().includes(query));
           item.hidden = !visible;
           if (visible) visibleEntries++;
         }
@@ -1205,7 +1418,7 @@ in order, in this session, and may change its state. Profile expression runs
       while (log.children.length > 50) log.firstElementChild.remove();
     }
 
-    function beginConsoleRun(expression) {
+    function beginConsoleRun(expression, rerun = null) {
       const run = document.createElement("details");
       run.className = "console-run";
       run.open = true;
@@ -1215,7 +1428,33 @@ in order, in this session, and may change its state. Profile expression runs
       summary.textContent = summary.dataset.baseLabel;
       const content = document.createElement("div");
       content.className = "console-run-content";
-      run.append(summary, content);
+      const actions = document.createElement("div");
+      actions.className = "console-run-actions";
+      const copyRun = document.createElement("button");
+      copyRun.type = "button";
+      copyRun.className = "button console-run-copy";
+      copyRun.textContent = "Copy run";
+      copyRun.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(consoleText(content));
+          setStatus("Run copied");
+        } catch (error) {
+          setStatus(`Copy failed: ${error.message}`, "error");
+        }
+      });
+      actions.append(copyRun);
+      if (rerun) {
+        const runAgain = document.createElement("button");
+        runAgain.type = "button";
+        runAgain.className = "button console-run-again";
+        runAgain.textContent = "Run again";
+        runAgain.addEventListener("click", () => {
+          if (busy || pause) return;
+          if (confirm("Run this again? Its side effects will occur again in the current session.")) rerun();
+        });
+        actions.append(runAgain);
+      }
+      run.append(summary, actions, content);
       log.append(run);
       activeConsoleRun = content;
       trimConsole();
@@ -1229,17 +1468,10 @@ in order, in this session, and may change its state. Profile expression runs
       syncConsoleControls();
     }
 
-    function append(className, label, text) {
-      const entry = document.createElement("div");
-      entry.className = "entry " + className;
-      const heading = document.createElement("span");
-      heading.className = "entry-label";
-      heading.textContent = label;
-      const content = document.createElement("span");
-      content.className = "entry-text";
-      const outputText = String(text);
-      const displayedText = outputText.length > 10000 ? `${outputText.slice(0, 10000)}\n[Entry truncated]` : outputText;
-      for (const segment of parseAnsi(displayedText)) {
+    const entryContents = new WeakMap();
+    function renderEntryText(content, outputText, className) {
+      content.replaceChildren();
+      for (const segment of parseAnsi(outputText)) {
         const span = document.createElement("span");
         if (typeof segment.foreground === "number") span.classList.add(`ansi-${segment.foreground}`);
         else if (segment.foreground) span.style.color = segment.foreground;
@@ -1265,6 +1497,54 @@ in order, in this session, and may change its state. Profile expression runs
         } else span.textContent = segment.text;
         content.append(span);
       }
+    }
+
+    function renderConsoleLimit() {
+      const contents = Array.from(log.querySelectorAll(".entry-text"));
+      const records = contents.map(content => entryContents.get(content));
+      const limited = limitConsoleLines(records.map(record => record.text), outputLineLimit);
+      for (let index = 0; index < contents.length; index++) {
+        const content = contents[index];
+        const entry = content.closest(".entry");
+        const displayed = limited.entries[index];
+        entry.dataset.limitOmitted = String(!displayed);
+        entry.dataset.limitPartial = String(Boolean(displayed?.partial));
+        if (displayed && records[index].rendered !== displayed.text) {
+          renderEntryText(content, displayed.text, records[index].className);
+          records[index].rendered = displayed.text;
+        }
+      }
+      consoleTruncated.hidden = !limited.truncated;
+      updateConsoleFilter();
+    }
+
+    outputLines.addEventListener("change", () => {
+      const value = Number(outputLines.value);
+      if (!/^\d+$/.test(outputLines.value) || !Number.isSafeInteger(value) || value < 1) {
+        outputLines.value = String(outputLineLimit);
+        setStatus("Max lines must be a positive whole number", "error");
+        return;
+      }
+      outputLineLimit = value;
+      outputLines.value = String(value);
+      try {
+        localStorage.setItem("lisp-output-lines", outputLines.value);
+      } catch (error) {
+        setStatus(`Could not save output limit: ${error.message}`, "error");
+      }
+      renderConsoleLimit();
+    });
+
+    function append(className, label, text) {
+      const entry = document.createElement("div");
+      entry.className = "entry " + className;
+      const heading = document.createElement("span");
+      heading.className = "entry-label";
+      heading.textContent = label;
+      const content = document.createElement("span");
+      content.className = "entry-text";
+      const outputText = String(text);
+      entryContents.set(content, { text: outputText, className });
       entry.append(heading, content);
       if (className === "result") {
         const parsed = parseListResult(outputText);
@@ -1355,7 +1635,7 @@ in order, in this session, and may change its state. Profile expression runs
       } else {
         trimConsole();
       }
-      updateConsoleFilter();
+      renderConsoleLimit();
       syncConsoleControls();
       if (!entry.hidden) log.scrollTop = log.scrollHeight;
       return entry;
@@ -1370,6 +1650,61 @@ in order, in this session, and may change its state. Profile expression runs
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }
+
+    function setActiveOperation(operation) {
+      activeOperation = operation;
+      stopEvaluation.hidden = !operation;
+      stopEvaluation.disabled = !operation || operation.stopRequested;
+    }
+
+    async function evaluateCancelable(payload) {
+      const operation = { id: newIdentifier(), sessionId: null, started: false, stopRequested: false };
+      setActiveOperation(operation);
+      try {
+        const session = await post("/api/session", { sessionId });
+        operation.sessionId = session.sessionId;
+        saveSession(session.sessionId);
+        if (operation.stopRequested) return { sessionId: session.sessionId, error: "evaluation interrupted by user" };
+        operation.started = true;
+        return await post("/api/eval", { ...payload, sessionId: operation.sessionId, operationId: operation.id });
+      } finally {
+        if (activeOperation === operation) setActiveOperation(null);
+      }
+    }
+
+    async function resumeCancelable(operationId, action) {
+      const operation = { id: operationId, sessionId, started: true, stopRequested: false };
+      setActiveOperation(operation);
+      try {
+        return await post("/api/debug", { sessionId: operation.sessionId, operationId, action });
+      } finally {
+        if (activeOperation === operation) setActiveOperation(null);
+      }
+    }
+
+    stopEvaluation.addEventListener("click", async () => {
+      const operation = activeOperation;
+      if (!operation || operation.stopRequested) return;
+      operation.stopRequested = true;
+      stopEvaluation.disabled = true;
+      setStatus("Stopping evaluation…");
+      if (!operation.started) return;
+      try {
+        const deadline = Date.now() + 5000;
+        while (activeOperation === operation && Date.now() < deadline) {
+          const result = await post("/api/stop", { sessionId: operation.sessionId, operationId: operation.id });
+          if (result.requested) return;
+          await new Promise(resolve => setTimeout(resolve, 75));
+        }
+        if (activeOperation === operation) throw new Error("Evaluation has not started on the server");
+      } catch (error) {
+        if (activeOperation === operation) {
+          operation.stopRequested = false;
+          stopEvaluation.disabled = false;
+          setStatus(`Could not stop evaluation: ${error.message}`, "error");
+        }
+      }
+    });
 
     function saveSession(id) {
       sessionId = id;
@@ -1386,6 +1721,7 @@ in order, in this session, and may change its state. Profile expression runs
       pauseExpires = Date.now() + details.timeoutMs;
       debuggerDetails.textContent = "Choose Locals or Backtrace to inspect this pause.";
       updateDebuggerControls();
+      syncConsoleControls();
       updateDebuggerCountdown();
       schedulePauseTimeout(details);
     }
@@ -1413,6 +1749,7 @@ in order, in this session, and may change its state. Profile expression runs
       debuggerCountdown.textContent = "";
       debuggerDetails.textContent = "Choose Locals or Backtrace to inspect a pause.";
       updateDebuggerControls();
+      syncConsoleControls();
     }
 
     function schedulePauseTimeout(details) {
@@ -1439,25 +1776,38 @@ in order, in this session, and may change its state. Profile expression runs
 
     async function recoverSession(id, wasRunning = false) {
       if (!id || id !== sessionId || pause) return;
-      if (busy) {
+      if (busy && !activeOperation?.recovered) {
         setTimeout(() => recoverSession(id, wasRunning), 1000);
         return;
       }
       try {
         const state = await post("/api/debug/state", { sessionId: id });
-        if (id !== sessionId || pause || busy) return;
+        if (id !== sessionId || pause || (busy && !activeOperation?.recovered)) return;
         if (state.state === "paused") {
+          if (activeOperation?.recovered) {
+            setActiveOperation(null);
+            setBusy(false);
+          }
           showPause(state.pause);
         } else if (state.state === "running") {
-          setStatus("Evaluation running; reset to stop");
+          if (!state.operationId) throw new Error("Running evaluation has no operation ID");
+          if (activeOperation?.id !== state.operationId || !activeOperation.recovered)
+            setActiveOperation({ id: state.operationId, sessionId: id, started: true, stopRequested: false, recovered: true });
+          if (!busy) setBusy(true, "Evaluation running in another request");
           setTimeout(() => recoverSession(id, true), 1000);
-        } else if ((wasRunning || state.timedOut) && state.result) {
+        } else {
+          if (activeOperation?.recovered) {
+            setActiveOperation(null);
+            setBusy(false);
+          }
+          if (!(wasRunning || state.timedOut) || !state.result) return;
           beginConsoleRun("Recovered evaluation");
           if (state.result.output) append("output", "Output", state.result.output.replace(/\r?\n$/, ""));
           if (state.result.error) {
-            append("error", "Error", state.result.error);
-            showErrorLocation(state.result.errorSource, "", null);
-            setStatus("Evaluation failed", "error");
+            const stopped = state.result.error === "evaluation interrupted by user";
+            append(stopped ? "output" : "error", stopped ? "Status" : "Error", stopped ? "Evaluation stopped." : state.result.error);
+            if (!stopped) showErrorLocation(state.result.errorSource, "", null);
+            setStatus(stopped ? "Evaluation stopped" : "Evaluation failed", stopped ? "" : "error");
           } else {
             if (state.result.result !== null) append("result", "Result", state.result.result);
             setStatus("Ready");
@@ -1466,6 +1816,10 @@ in order, in this session, and may change its state. Profile expression runs
           endConsoleRun();
         }
       } catch (error) {
+        if (activeOperation?.recovered) {
+          setActiveOperation(null);
+          setBusy(false);
+        }
         setStatus(`Session status failed: ${error.message}`, "error");
       }
     }
@@ -1493,8 +1847,9 @@ in order, in this session, and may change its state. Profile expression runs
 
     async function runSubmission(expr, fileContent = null, editorOffset = null, sourceEditor = code) {
       const sourceSnapshot = editorOffset === null ? null : sourceEditor.value;
+      const sourceBufferId = currentBuffer.id;
       clearErrorLocation();
-      beginConsoleRun(expr);
+      beginConsoleRun(expr, () => runSubmission(expr, fileContent));
       append("prompt", "Input", expr);
       history.push(expr);
       historyIndex = history.length;
@@ -1528,7 +1883,10 @@ in order, in this session, and may change its state. Profile expression runs
           }
           clearTimeout(pauseTimer);
           stopped = command === ":stop";
-          data = await post("/api/debug", { sessionId, operationId: pause.operationId, action: [":stop", ":quit", ":exit"].includes(command) ? "stop" : command.slice(1) });
+          const action = [":stop", ":quit", ":exit"].includes(command) ? "stop" : command.slice(1);
+          data = action === "stop"
+            ? await post("/api/debug", { sessionId, operationId: pause.operationId, action })
+            : await resumeCancelable(pause.operationId, action);
           clearPause();
           if (command === ":quit" || command === ":exit") {
             data = await post("/api/reset", { sessionId });
@@ -1538,13 +1896,14 @@ in order, in this session, and may change its state. Profile expression runs
           data = await post("/api/reset", { sessionId });
           append("output", "Session", "Session ended and reset.");
         } else {
-          data = await post("/api/eval", { sessionId, code: fileContent ?? expr, isFile: fileContent !== null, fileName: fileContent !== null ? expr.slice(6) : null });
+          data = await evaluateCancelable({ code: fileContent ?? expr, isFile: fileContent !== null, fileName: fileContent !== null ? expr.slice(6) : null });
         }
         saveSession(data.sessionId);
         if ((command === ":help" || command === ":") && !data.error) append("output", "Help", webHelp);
         else if (data.output) append("output", "Output", data.output.replace(/\r?\n$/, ""));
-        if (stopped && data.error === "evaluation interrupted by user") {
-          append("output", "Debug", "Evaluation stopped.");
+        if (data.error === "evaluation interrupted by user") {
+          stopped = true;
+          append("output", "Status", "Evaluation stopped.");
         } else if (data.error) {
           const entry = append("error", "Error", data.error);
           showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor);
@@ -1555,10 +1914,21 @@ in order, in this session, and may change its state. Profile expression runs
             jump.className = "button visual-result";
             jump.textContent = `Go to error in ${sourceEditor === code ? "editor" : "second editor"}`;
             jump.addEventListener("click", () => {
-              if (sourceEditor.value !== sourceSnapshot) {
+              const buffer = buffers.find(item => item.id === sourceBufferId);
+              if (!buffer) {
+                setStatus("The editor tab for this error has been closed", "error");
+                return;
+              }
+              if (buffer === currentBuffer) captureBuffer();
+              if ((sourceEditor === code ? buffer.primary : buffer.secondary) !== sourceSnapshot) {
                 setStatus("The editor has changed since this error; its location may no longer be valid", "error");
                 return;
               }
+              if (busy) {
+                setStatus("Wait for the current evaluation to finish before navigating", "error");
+                return;
+              }
+              activateBuffer(buffer);
               showErrorLocation(data.errorSource, expr, editorOffset, sourceEditor);
             });
             entry.append(jump);
@@ -1576,6 +1946,7 @@ in order, in this session, and may change its state. Profile expression runs
         failed = true;
       } finally {
         append("output", "Time", `${(performance.now() - requestStart).toFixed(1)} ms request time (includes network)`);
+        endConsoleRun();
         setBusy(false);
         if (failed) setStatus("Evaluation failed", "error");
         else if (pause) setStatus("Debugger paused");
@@ -1643,9 +2014,9 @@ in order, in this session, and may change its state. Profile expression runs
       const metrics = [];
       try {
         for (const [index, expression] of expressions.entries()) {
-          beginConsoleRun(`Comparison ${index + 1}: ${expression}`);
+          beginConsoleRun(`Comparison ${index + 1}: ${expression}`, () => submitExpression(expression));
           append("prompt", "Input", expression);
-          const result = await post("/api/eval", { sessionId, code: expression });
+          const result = await evaluateCancelable({ code: expression });
           saveSession(result.sessionId);
           if (result.output) append("output", "Output", result.output.replace(/\r?\n$/, ""));
           if (result.result !== null && result.result !== undefined) append("result", "Result", result.result);
@@ -1658,7 +2029,9 @@ in order, in this session, and may change its state. Profile expression runs
           }
           if (result.error) {
             append("error", "Error", result.error);
-            throw new Error(`Comparison stopped after expression ${index + 1} failed.`);
+            throw new Error(result.error === "evaluation interrupted by user"
+              ? "Comparison stopped; remaining expressions were not run."
+              : `Comparison stopped after expression ${index + 1} failed.`);
           }
           if (!result.metrics) throw new Error(`Metrics unavailable for expression ${index + 1}.`);
           endConsoleRun();
@@ -2120,7 +2493,7 @@ in order, in this session, and may change its state. Profile expression runs
     clear.addEventListener("click", () => {
       if (busy) return;
       log.replaceChildren();
-      updateConsoleFilter();
+      renderConsoleLimit();
       syncConsoleControls();
     });
 
@@ -2262,6 +2635,7 @@ in order, in this session, and may change its state. Profile expression runs
         || completionContext.editor.selectionEnd !== completionContext.end)) hideSuggestions();
     });
     new ResizeObserver(resizeHighlight).observe(code);
+    renderBuffers();
     updateEditor();
     resizeHighlight();
     codeWrap.classList.add("highlighting");

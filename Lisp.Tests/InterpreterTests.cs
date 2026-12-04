@@ -120,6 +120,24 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebSessionStopTargetsOnlyTheSpecifiedEvaluation()
+    {
+        var session = new LispSession();
+        var operationId = Guid.NewGuid().ToString("n");
+        var evaluation = session.EvalAsync("(let loop () (loop))", false, CancellationToken.None, operationId: operationId);
+
+        Assert.Equal(operationId, session.GetDebugState().OperationId);
+        Assert.False(session.Stop(Guid.NewGuid().ToString("n")));
+        Assert.False(evaluation.IsCompleted);
+        Assert.True(session.Stop(operationId));
+        var result = await evaluation.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("evaluation interrupted by user", result.Error);
+        Assert.Null(session.GetDebugState().OperationId);
+        Assert.False(session.Stop(operationId));
+        Assert.Equal("7", (await session.EvalAsync("7", false, CancellationToken.None)).Result);
+    }
+
+    [Fact]
     public async Task WebSessionsKeepCommandOutputAndHistorySeparate()
     {
         var first = new LispSession();

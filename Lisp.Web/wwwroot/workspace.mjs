@@ -5,6 +5,28 @@ export const completions = [
   "pair?", "number?", "string?", "display", "newline", "apply", "call/cc",
 ];
 
+export function limitConsoleLines(texts, maxLines) {
+  const entries = Array(texts.length).fill(null);
+  let remaining = maxLines;
+  let truncated = false;
+  for (let index = texts.length - 1; index >= 0; index--) {
+    if (remaining === 0) { truncated = true; continue; }
+    const text = texts[index];
+    const breaks = /\r\n|\r|\n/g;
+    let lines = 1;
+    let match;
+    while ((match = breaks.exec(text)) && breaks.lastIndex < text.length) {
+      if (lines === remaining) break;
+      lines++;
+    }
+    const partial = Boolean(match && breaks.lastIndex < text.length);
+    entries[index] = { text: partial ? text.slice(0, match.index) : text, partial };
+    remaining -= lines;
+    truncated ||= partial;
+  }
+  return { entries, truncated };
+}
+
 export function completionMatches(text, caret, words = completions) {
   const inside = analyzeScheme(text).tokens.some(token =>
     (token.type === "string" || token.type === "comment") && token.start < caret && caret <= token.end);

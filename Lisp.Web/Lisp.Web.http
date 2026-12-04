@@ -1,10 +1,22 @@
 @baseUrl = http://localhost:5000
 
+### Ensure a session exists before starting an evaluation
+POST {{baseUrl}}/api/session
+Content-Type: application/json
+
+{ "sessionId": null }
+
 ### Evaluate a command in a new session
 POST {{baseUrl}}/api/eval
 Content-Type: application/json
 
 { "code": ":help" }
+
+### Request cancellation of a specific running evaluation
+POST {{baseUrl}}/api/stop
+Content-Type: application/json
+
+{ "sessionId": "SESSION_ID", "operationId": "0123456789abcdef0123456789abcdef" }
 
 ### Read a bundled guide
 GET {{baseUrl}}/api/docs/repl

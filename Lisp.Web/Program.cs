@@ -14,15 +14,43 @@ var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.MapPost("/api/session", (ResetRequest request, LispSessionStore store) =>
+{
+    var (sessionId, _) = store.GetOrCreate(request.SessionId);
+    return Results.Ok(new { sessionId });
+}).WithName("EnsureSession").WithSummary("Find or create an interpreter session");
+
 app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, CancellationToken cancellationToken) =>
 {
     if (string.IsNullOrWhiteSpace(request.Code))
         return Results.BadRequest(new { error = "code is required" });
+    if (request.OperationId is not null && !Guid.TryParseExact(request.OperationId, "N", out _))
+        return Results.BadRequest(new { error = "operationId must be a 32-character GUID" });
 
-    var (sessionId, session) = store.GetOrCreate(request.SessionId);
-    var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName);
+    string sessionId;
+    LispSession session;
+    if (request.OperationId is not null)
+    {
+        if (string.IsNullOrEmpty(request.SessionId) || !store.TryGet(request.SessionId, out session!))
+            return Results.NotFound(new { error = "session not found" });
+        sessionId = request.SessionId;
+    }
+    else
+    {
+        (sessionId, session) = store.GetOrCreate(request.SessionId);
+    }
+    var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName, request.OperationId);
     return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource, evalResult.Metrics));
 }).WithName("Evaluate").WithSummary("Evaluate Scheme code or a REPL command");
+
+app.MapPost("/api/stop", (StopRequest request, LispSessionStore store) =>
+{
+    if (string.IsNullOrWhiteSpace(request.SessionId) || !Guid.TryParseExact(request.OperationId, "N", out _))
+        return Results.BadRequest(new { error = "sessionId and a valid operationId are required" });
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.NotFound(new { error = "session not found" });
+    return Results.Ok(new { requested = session.Stop(request.OperationId) });
+}).WithName("StopEvaluation").WithSummary("Request cancellation of a specific evaluation");
 
 app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
 {
@@ -71,9 +99,11 @@ app.MapPost("/api/symbols", (ResetRequest request, LispSessionStore store) =>
 app.Run();
 
 /// <summary>Request payload for evaluating a Scheme expression in a browser session.</summary>
-internal sealed record EvalRequest(string? SessionId, string Code, bool IsFile = false, string? FileName = null);
+internal sealed record EvalRequest(string? SessionId, string Code, bool IsFile = false, string? FileName = null, string? OperationId = null);
 /// <summary>Request payload for resetting (or creating) a browser session.</summary>
 internal sealed record ResetRequest(string? SessionId);
+/// <summary>Request to cancel a specific running evaluation.</summary>
+internal sealed record StopRequest(string SessionId, string OperationId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
@@ -81,7 +111,7 @@ internal sealed record EvalResponse(string SessionId, string? Result, string? Ou
 internal sealed record RunMetrics(double ElapsedMs, long ProcessAllocatedBytes);
 internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
 internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
-internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut);
+internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut, string? OperationId = null);
 
 /// <summary>One isolated Scheme runtime bound to a browser session, evaluated one request at a time.</summary>
 internal sealed class LispSession
@@ -93,9 +123,9 @@ internal sealed class LispSession
     private Execution? _execution;
     private (string Id, SessionResult Result, bool TimedOut)? _finished;
 
-    private sealed class Execution
+    private sealed class Execution(string? operationId)
     {
-        public string Id { get; } = Guid.NewGuid().ToString("n");
+        public string Id { get; } = operationId ?? Guid.NewGuid().ToString("n");
         public Channel<SessionResult> Events { get; } = Channel.CreateUnbounded<SessionResult>();
         public BlockingCollection<DebuggerResumeAction> Actions { get; } = new(1);
         public CancellationTokenSource Cancellation { get; } = new();
@@ -125,7 +155,7 @@ internal sealed class LispSession
         });
     }
 
-    public async Task<SessionResult> EvalAsync(string code, bool isFile, CancellationToken cancellationToken, string? fileName = null)
+    public async Task<SessionResult> EvalAsync(string code, bool isFile, CancellationToken cancellationToken, string? fileName = null, string? operationId = null)
     {
         Execution execution;
         lock (_gate)
@@ -133,7 +163,7 @@ internal sealed class LispSession
             LastUsedUtc = DateTime.UtcNow;
             if (_execution != null)
                 return new SessionResult(Error: "An evaluation is already in progress.");
-            _execution = execution = new Execution();
+            _execution = execution = new Execution(operationId);
         }
 
         _ = Task.Run(() => Run(execution, code, isFile, fileName));
@@ -169,7 +199,8 @@ internal sealed class LispSession
             }
             catch (Exception ex)
             {
-                error = execution.TimedOut ? "Debugger pause timed out after 5 minutes." : ex.Message;
+                error = execution.TimedOut ? "Debugger pause timed out after 5 minutes."
+                    : execution.Cancellation.IsCancellationRequested ? "evaluation interrupted by user" : ex.Message;
                 errorSource = GetErrorSource(ex);
             }
             timer.Stop();
@@ -306,6 +337,17 @@ internal sealed class LispSession
         }
     }
 
+    public bool Stop(string operationId)
+    {
+        lock (_gate)
+        {
+            if (_execution is not { } execution || execution.Id != operationId)
+                return false;
+            execution.Cancellation.Cancel();
+            return true;
+        }
+    }
+
     public DebugState GetDebugState()
     {
         lock (_gate)
@@ -316,8 +358,8 @@ internal sealed class LispSession
                 {
                     TimeoutMs = Math.Max(0, (long)(_pauseTimeout - Stopwatch.GetElapsedTime(paused.PauseStartTimestamp)).TotalMilliseconds)
                 }, null, false);
-            return _execution != null
-                ? new DebugState("running", null, null, false)
+            return _execution is { } running
+                ? new DebugState("running", null, null, false, running.Id)
                 : new DebugState("idle", null, _finished?.Result, _finished?.TimedOut ?? false);
         }
     }

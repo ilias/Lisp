@@ -76,8 +76,11 @@ The editor keeps the expression for further changes, and **Alt+Up/Down**
 or the history buttons recall earlier expressions. Clear output without changing
 definitions, or reset the session to start over. Sessions are shared by tabs in the
 same browser and expire after inactivity.
+Use **Stop** to request cancellation of a running evaluation, including one recovered
+after a refresh. Cancellation is cooperative: blocking .NET interop may not stop
+immediately, and side effects already performed are not rolled back.
 At wide desktop sizes, the editor and console appear side by side; use **Stack panels**
-to place the console below the editor, or adjust **Editor width** with the slider
+in the top bar to place the console below the editor, or adjust **Editor width** with the slider
 (including its arrow keys). Smaller screens stack them automatically. Drag the divider
 or use its arrow, Home, and End keys to resize the panels in either layout. Use
 **Focus** on a panel to temporarily hide the other panel; use it again to return.
@@ -85,14 +88,23 @@ Use **Settings** for **Text size**, **Theme** (dark or light), and session reset
 The browser remembers text size, theme, panel width, and whether the
 **Examples & tutorial** sidebar is open. The sidebar is closed initially;
 on smaller screens it appears below the workspace when opened.
-**Settings** also offers opt-in draft recovery for both editors in the current tab.
+Editor tabs each retain their own primary and secondary buffers and undo histories;
+use **+**, **Rename**, and **Close** to manage them. All editor tabs share the same
+interpreter session. Switching tabs is disabled during an evaluation.
+**Settings** also offers opt-in draft recovery for all editor tabs in the current browser tab.
 Drafts are kept in browser session storage, which survives refresh but normally ends
 when the tab closes; duplicated tabs may start with a copy. **Clear saved drafts**
 removes the saved copy without changing the editors; another edit saves them again.
 Turning recovery off clears the saved copy.
 
-Console output is grouped by evaluation, with copy-all and filter actions. The
-console retains a bounded recent history. Examples show expected
+Console output is grouped by evaluation, with copy-all and filter actions. Each
+run can be copied or rerun after confirmation; rerunning repeats its side effects
+in the current session. **Export console** downloads the retained output as text.
+The console's **Max lines** field sets the total displayed text lines across its
+entries (default 1,000). Newer entries take priority, and a partially displayed entry
+shows its first lines. Changing the limit updates retained entries without rerunning
+them. Copy and export use displayed text and include a notice when truncated.
+The console retains a bounded recent history. Examples show expected
 results and can be loaded, run, or copied; the mini-lesson demonstrates defining
 and reusing a function.
 
@@ -151,7 +163,8 @@ guides, with a section list, in-guide search, formatted content, and clickable
 guide links. `:doc NAME`, `:env`, `:expand`, `:time`, `:disasm`, `:stats`,
 `:profile`, `:bench`, and `:history` operate on the current session. Use
 **Open in editor** to edit a local Scheme file without running it, or **Load file**
-or `:load` to choose and evaluate one; server paths are not accepted. `:quit`
+or `:load` to choose and evaluate one; server paths are not accepted. **Save editor**
+downloads the last-focused buffer as a Scheme file. `:quit`
 and `:exit` start a fresh web session.
 
 For interactive debugging, evaluate `(debug #t)` and set a breakpoint with

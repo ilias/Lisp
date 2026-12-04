@@ -1,7 +1,22 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { analyzeScheme, bracketAtCaret } from "../Lisp.Web/wwwroot/editor.mjs";
-import { completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory } from "../Lisp.Web/wwwroot/workspace.mjs";
+import { completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+
+test("limits total console lines across entries, prioritizing recent entries", () => {
+  const texts = ["old\nentry", "first\r\nsecond\rthird\nfourth", "new\n"];
+  assert.deepEqual(limitConsoleLines(texts, 3), {
+    entries: [null, { text: "first\r\nsecond", partial: true }, { text: "new\n", partial: false }],
+    truncated: true,
+  });
+  assert.deepEqual(limitConsoleLines(texts, 7), {
+    entries: texts.map(text => ({ text, partial: false })),
+    truncated: false,
+  });
+  assert.deepEqual(limitConsoleLines(["x".repeat(15000)], 1), {
+    entries: [{ text: "x".repeat(15000), partial: false }], truncated: false,
+  });
+});
 
 test("matches nested lists and vectors at the caret", () => {
   const text = "(list [1 2] #(3))";
