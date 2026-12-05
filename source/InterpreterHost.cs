@@ -1,5 +1,8 @@
 namespace Lisp;
 
+/// <summary>Documentation for a procedure, primitive, or macro in an interpreter environment.</summary>
+public sealed record LibraryEntry(string Name, string Category, string Documentation);
+
 /// <summary>Configuration used to create an isolated interpreter host.</summary>
 public sealed class InterpreterHostOptions
 {
@@ -223,6 +226,41 @@ public sealed class InterpreterHost
             Monitor.Exit(_evaluationGate);
         }
     }
+
+    /// <summary>Inspects global callable bindings and macros without evaluating Scheme code.</summary>
+    public LibraryEntry[] GetLibraryEntries()
+        => WithEvaluationGate(() => WithCurrentContext(() =>
+        {
+            var context = Program.Context;
+            var previousOutput = context.DiagnosticOutput;
+            using var output = new StringWriter();
+            try
+            {
+                context.DiagnosticOutput = output;
+                var entries = new List<LibraryEntry>();
+                foreach (var (symbol, value) in Program.InitEnv.table)
+                {
+                    if (value is not (Closure or Primitive)) continue;
+                    var name = symbol.ToString()!;
+                    output.GetStringBuilder().Clear();
+                    if (value is Closure || Prim.list.ContainsKey(name))
+                        Prim.Doc_Prim(new Pair(symbol));
+                    entries.Add(new LibraryEntry(name, value is Closure ? "Procedures" : "Primitives", output.ToString().Trim()));
+                }
+                foreach (var symbol in context.Macros.Keys)
+                {
+                    var name = symbol.ToString()!;
+                    context.MacroDocComments.TryGetValue(symbol, out var doc);
+                    entries.Add(new LibraryEntry(name, "Macros",
+                        string.IsNullOrWhiteSpace(doc) ? $"(macro {name})" : $"{doc.Trim()}\n(macro {name})"));
+                }
+                return entries.OrderBy(entry => entry.Name, StringComparer.Ordinal).ThenBy(entry => entry.Category, StringComparer.Ordinal).ToArray();
+            }
+            finally
+            {
+                context.DiagnosticOutput = previousOutput;
+            }
+        }));
 
     internal object EvalReplOne(ref string input)
     {

@@ -102,6 +102,8 @@
   #buffer-tabs { flex: 1; min-width: 0; overflow-x: auto; }
   #buffer-tabs .button { white-space: nowrap; }
   #buffer-tabs [aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+  #buffer-tabs .drop-before { box-shadow: inset 3px 0 var(--accent); }
+  #buffer-tabs .drop-after { box-shadow: inset -3px 0 var(--accent); }
   .code-wrap { position: relative; border-radius: .4rem; background: var(--surface); }
   #code, #highlight { margin: 0; border: 1px solid transparent; padding: .65rem; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; }
   #code { position: relative; display: block; width: 100%; min-height: 8rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
@@ -124,6 +126,8 @@
   .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
   .editor-tools select, .find-tools input, #completion { min-width: 0; max-width: 13rem; padding: .35rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--button-bg); }
   #completion { position: fixed; z-index: 20; width: 13rem; max-width: calc(100vw - 1rem); box-shadow: 0 6px 20px #0008; }
+  #completion-doc { position: fixed; z-index: 20; }
+  #completion-doc[hidden] { display: none; }
   .tools-panel { display: grid; gap: .55rem; margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--line); }
   .tools-panel[hidden], #completion[hidden] { display: none; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -132,7 +136,13 @@
   .editor-panes { display: flex; flex-wrap: wrap; align-items: stretch; gap: .75rem; }
   .editor-panes > .code-wrap, #split-editor { flex: 1 1 18rem; min-width: 0; }
   #split-editor { border: 1px solid var(--line); border-radius: .4rem; padding: .5rem; }
-  #secondary-code { display: block; width: 100%; min-height: 9rem; resize: vertical; margin: .4rem 0; padding: .9rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--surface); font: .9rem/1.6 "Cascadia Code", Consolas, monospace; }
+  #secondary-wrap { position: relative; margin: .4rem 0; border-radius: .4rem; background: var(--surface); }
+  #secondary-code, #secondary-highlight { margin: 0; padding: .9rem; border: 1px solid transparent; font: .9rem/1.6 "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: break-word; tab-size: 2; }
+  #secondary-code { position: relative; display: block; width: 100%; min-height: 9rem; resize: vertical; border-color: var(--line); border-radius: .4rem; color: var(--text); background: transparent; }
+  .highlighting #secondary-code { color: transparent; caret-color: var(--text); }
+  #secondary-code::placeholder { color: var(--muted); }
+  #secondary-code::selection { color: var(--text); background: var(--selection); }
+  #secondary-highlight { position: absolute; inset: 0; overflow: hidden; color: var(--text); pointer-events: none; }
   .visual-result { grid-column: 2; overflow: auto; }
   .visual-result ul { margin: .2rem 0; padding-left: 1.5rem; }
   .visual-result table { border-collapse: collapse; }
@@ -143,6 +153,21 @@
   .dialog-controls input, .dialog-controls select { padding: .45rem; color: var(--text); background: var(--button-bg); border: 1px solid var(--line); border-radius: .4rem; }
   #history-results { display: grid; gap: .35rem; max-height: 50vh; overflow: auto; }
   #history-results button { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #command-results, #shortcut-settings, #problems-list { display: grid; gap: .35rem; }
+  #command-results { max-height: 45vh; overflow: auto; }
+  #command-results button { text-align: left; }
+  .library-layout { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: .75rem; }
+  #library-results { max-height: 48vh; overflow: auto; display: grid; align-content: start; gap: .3rem; }
+  #library-results button { text-align: left; overflow-wrap: anywhere; }
+  #library-results button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  #library-detail { min-width: 0; max-height: 48vh; overflow: auto; padding: .75rem; border: 1px solid var(--line); border-radius: .4rem; }
+  #library-detail h3 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+  #library-doc { white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
+  @media (max-width: 650px) { .library-layout { grid-template-columns: 1fr; } #library-results, #library-detail { max-height: 24vh; } }
+  #shortcut-settings .shortcut-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  #problems-list button { text-align: left; }
+  .bracket-problem { text-decoration: underline wavy var(--red); text-underline-offset: 2px; }
+  #secondary-code[aria-invalid="true"] { border-color: var(--red); }
   .ansi-bold { font-weight: bold; }
   .ansi-30, .ansi-90 { color: #777; } .ansi-31, .ansi-91 { color: #e85d5d; }
   .ansi-32, .ansi-92 { color: #58ad71; } .ansi-33, .ansi-93 { color: #bd8c32; }
@@ -263,6 +288,8 @@
         </div>
         <button class="button" id="toggle-sidebar" type="button" aria-expanded="false" aria-controls="learning-sidebar">Examples &amp; tutorial</button>
         <button class="button" id="open-docs" type="button">Help &amp; docs</button>
+        <button class="button" id="open-library" type="button">Library browser</button>
+        <button class="button" id="command-open" type="button">Commands</button>
         <details class="settings">
           <summary class="button">Settings</summary>
           <div class="settings-panel">
@@ -275,7 +302,9 @@
               <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
             </label>
             <label class="font-control" for="draft-recovery">Recover drafts in this tab <input id="draft-recovery" type="checkbox"></label>
+            <label class="font-control" for="auto-indent">Auto-indent new lines <input id="auto-indent" type="checkbox" checked></label>
             <p>Drafts stay in this tab's browser storage until cleared or the tab closes. After clearing, the next edit saves again.</p>
+            <button class="button" id="shortcuts-open" type="button">Keyboard shortcuts</button>
             <button class="button" id="clear-drafts" type="button">Clear saved drafts</button>
             <button class="button" id="reset" type="button">Reset session</button>
           </div>
@@ -310,6 +339,9 @@
             <div id="buffer-tabs" role="tablist" aria-label="Editor tabs"></div>
             <button class="button" id="new-buffer" type="button" aria-label="New editor tab" title="New editor tab">+</button>
             <button class="button" id="rename-buffer" type="button">Rename</button>
+            <button class="button" id="duplicate-buffer" type="button">Duplicate</button>
+            <button class="button" id="move-buffer-left" type="button" aria-label="Move tab left">←</button>
+            <button class="button" id="move-buffer-right" type="button" aria-label="Move tab right">→</button>
             <button class="button" id="close-buffer" type="button">Close</button>
           </div>
           <div id="buffer-panel" role="tabpanel">
@@ -317,7 +349,7 @@
             <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion" autofocus></textarea></div>
             <div id="split-editor" hidden>
               <label for="secondary-code">Second expression</label>
-              <textarea id="secondary-code" spellcheck="false" rows="5" placeholder="Write another expression" aria-autocomplete="list" aria-controls="completion"></textarea>
+              <div id="secondary-wrap"><pre id="secondary-highlight" aria-hidden="true"></pre><textarea id="secondary-code" spellcheck="false" rows="5" placeholder="Write another expression" aria-autocomplete="list" aria-controls="completion"></textarea></div>
               <button class="button" id="run-secondary" type="button">Run second expression or selection</button>
             </div>
           </div>
@@ -332,6 +364,7 @@
             </div>
             <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
           </div>
+            <details id="problems"><summary>Problems</summary><p>Reader checks and the latest located evaluation error in both editors.</p><button class="button" id="next-problem" type="button">Next problem</button><div id="problems-list"></div></details>
           <div class="tools-panel" id="tools-panel" hidden>
             <div class="editor-tools">
               <label for="snippet">Insert template</label>
@@ -374,7 +407,7 @@
             </div>
             <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
           </div>
-          <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for an indented line; brackets and quotes auto-pair; Ctrl or Command + Enter to run selection; Alt + Up or Down for history.</p>
+          <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for a new line; brackets and quotes auto-pair; the default run shortcut is Ctrl or Command + Enter; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
         </div>
       </form>
@@ -419,13 +452,14 @@
       <section class="side-card"><p class="kicker">Quick reference</p><h2>Common forms</h2>
         <p><code>(define name value)</code> binds a value. <code>(lambda (x) body)</code> creates a function. Use <code>let</code> for local bindings, <code>if</code> for choices, and <code>map</code> or <code>filter</code> for lists. Select a template to insert it; use Suggest for symbol completions.</p>
         <details class="example-lesson"><summary>Keyboard shortcuts</summary>
-          <p>Enter: run or continue an incomplete expression. Shift+Enter: new indented line. Ctrl/⌘+Enter: run selection or expression. Ctrl/⌘+/: toggle line comments. Alt+↑/↓: expression history in the primary editor.</p>
+          <p>Enter: run or continue an incomplete expression. Shift+Enter: new line. Ctrl/⌘+Enter: run selection or expression by default. Ctrl/⌘+G: next problem by default. Ctrl/⌘+/: toggle line comments. Alt+↑/↓: expression history in the primary editor. Use Settings to customize command shortcuts.</p>
         </details>
       </section>
       <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions expire after inactivity and are shared by tabs in this browser.</p><span class="session-id" id="session-label">New session</span></section>
     </aside>
   </main>
   <select id="completion" aria-label="Suggestions" size="6" hidden></select>
+  <button class="button" id="completion-doc" type="button" title="Alt+D" hidden>Documentation for selected suggestion (Alt+D)</button>
   <dialog id="docs-dialog" aria-labelledby="docs-title">
     <div class="docs-header">
       <h2 id="docs-title">Help &amp; documentation</h2>
@@ -454,6 +488,27 @@
     </div>
     <p id="rename-status" role="status"></p>
   </dialog>
+  <dialog id="library-dialog" aria-labelledby="library-title">
+    <h2 id="library-title">Library browser</h2>
+    <p>Browse the web profile's startup library. Session definitions and redefinitions are not shown.</p>
+    <div class="dialog-controls">
+      <label for="library-search">Search</label><input id="library-search" type="search" autocomplete="off">
+      <label for="library-category">Category</label>
+      <select id="library-category"><option value="">All categories</option><option>Procedures</option><option>Primitives</option><option>Macros</option></select>
+      <button class="button" id="library-reload" type="button">Reload</button>
+      <button class="button" id="library-close" type="button">Close</button>
+    </div>
+    <p id="library-status" role="status"></p>
+    <div class="library-layout">
+      <div id="library-results" aria-label="Library entries"></div>
+      <section id="library-detail" aria-label="Library entry details">
+        <h3 id="library-name">Select an entry</h3>
+        <p id="library-kind"></p>
+        <pre id="library-doc"></pre>
+        <button class="button" id="library-insert" type="button" disabled>Insert name in editor</button>
+      </section>
+    </div>
+  </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <h2 id="history-title">Expression history</h2>
     <div class="dialog-controls">
@@ -463,6 +518,29 @@
     </div>
     <p id="history-status" role="status"></p>
     <div id="history-results"></div>
+  </dialog>
+  <dialog id="command-dialog" aria-labelledby="command-title">
+    <h2 id="command-title">Commands</h2>
+    <div class="dialog-controls"><label for="command-search">Search commands</label><input id="command-search" type="search" autocomplete="off"><button class="button" id="command-close" type="button">Close</button></div>
+    <div id="command-results"></div>
+  </dialog>
+  <dialog id="tab-menu" aria-labelledby="tab-menu-title">
+    <h2 id="tab-menu-title">Editor tab</h2>
+    <div class="dialog-controls">
+      <button class="button" id="tab-save" type="button">Save</button>
+      <button class="button" id="tab-rename" type="button">Rename</button>
+      <button class="button" id="tab-duplicate" type="button">Duplicate</button>
+      <button class="button" id="tab-close" type="button">Close</button>
+      <button class="button" id="tab-close-all" type="button">Close all</button>
+      <button class="button" id="tab-menu-cancel" type="button">Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <p>Choose Record, then press a Ctrl, Command, or Alt combination; Shift with a non-printing key; or a function key. Escape cancels. Some browser or system shortcuts cannot be intercepted.</p>
+    <div id="shortcut-settings"></div>
+    <p id="shortcut-status" role="status"></p>
+    <div class="dialog-controls"><button class="button" id="shortcuts-reset" type="button">Restore defaults</button><button class="button" id="shortcuts-close" type="button">Close</button></div>
   </dialog>
   <dialog id="modal-editor" class="modal-editor" aria-labelledby="modal-editor-title">
     <h2 id="modal-editor-title">Vim / Emacs editor</h2>
@@ -478,9 +556,9 @@
     <textarea id="modal-editor-text" aria-label="Advanced editor"></textarea>
   </dialog>
   <script type="module">
-    import { analyzeScheme, bracketAtCaret } from "./editor.mjs";
+    import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs";
+    import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -492,11 +570,13 @@
     const form = document.getElementById("form");
     const code = document.getElementById("code");
     const secondaryCode = document.getElementById("secondary-code");
+    const secondaryHighlight = document.getElementById("secondary-highlight");
     const splitEditor = document.getElementById("split-editor");
     const toggleSplit = document.getElementById("toggle-split");
     const runSecondary = document.getElementById("run-secondary");
     const snippet = document.getElementById("snippet");
     const completion = document.getElementById("completion");
+    const completionDoc = document.getElementById("completion-doc");
     const findTools = document.getElementById("find-tools");
     const toggleFind = document.getElementById("toggle-find");
     const findText = document.getElementById("find-text");
@@ -507,11 +587,12 @@
     const showStats = document.getElementById("show-stats");
     let activeEditor = code;
     let symbolNames = new Set(completions);
+    const completionUsage = new Map();
     function newIdentifier() {
       return Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
     }
     function createBuffer(name, primary = "", secondary = "") {
-      return { id: newIdentifier(), name, primary, secondary, primaryHistory: createEditorHistory(primary),
+      return { id: newIdentifier(), name, primary, secondary, savedPrimary: "", savedSecondary: "", primaryHistory: createEditorHistory(primary),
         secondaryHistory: createEditorHistory(secondary), primaryStart: 0, primaryEnd: 0, secondaryStart: 0,
         secondaryEnd: 0, primaryScroll: 0, secondaryScroll: 0, historyIndex: history.length, historyAtEnd: true, draft: primary };
     }
@@ -523,6 +604,11 @@
     const newBuffer = document.getElementById("new-buffer");
     const renameBuffer = document.getElementById("rename-buffer");
     const closeBuffer = document.getElementById("close-buffer");
+    const duplicateBuffer = document.getElementById("duplicate-buffer");
+    const moveBufferLeft = document.getElementById("move-buffer-left");
+    const moveBufferRight = document.getElementById("move-buffer-right");
+    const tabMenu = document.getElementById("tab-menu");
+    let draggedBuffer = null;
     const codeWrap = document.getElementById("code-wrap");
     const workspace = document.querySelector(".workspace");
     const main = document.querySelector("main");
@@ -561,6 +647,7 @@
     const theme = document.getElementById("theme");
     const outputLines = document.getElementById("output-lines");
     const draftRecovery = document.getElementById("draft-recovery");
+    const autoIndent = document.getElementById("auto-indent");
     const fileInput = document.getElementById("load-file");
     let fileAction = "load";
     const docsDialog = document.getElementById("docs-dialog");
@@ -584,6 +671,11 @@
     let editorAnalysis;
     let indentPositions = new Set();
     let editorErrorRange = null;
+    let editorErrorMessage = "";
+    let secondaryError = null;
+    const readerCache = new Map();
+    let displayedProblems = [];
+    let problemsSignature = "";
     let activeConsoleRun = null;
     let consoleRunNumber = 0;
     let selectedExample = null;
@@ -630,10 +722,17 @@ Rename is textual and does not change the live session. The separate Vim / Emacs
 editor applies changes back to the last-focused buffer. Open **Examples & tutorial**
 for examples and the guided tutorial, which checks expressions in the current session.
 Use the editor tabs to keep separate primary and secondary buffers; they share the
-same interpreter session. **Save editor** downloads the last-focused buffer.
+same interpreter session. Drag tabs or use the move arrows to reorder them. Right-click
+a tab or press Shift+F10 on a focused tab for its actions, including close all. A dot marks
+buffers changed since opening or downloading; **Save editor** downloads the last-focused buffer.
 Drag the divider (or use its arrow keys) to resize panels; **Focus** expands either
-panel. Suggestions appear at the caret: Up/Down selects, Enter or Tab accepts, and
-Escape dismisses. Use **Settings** for theme, text size, session reset, and opt-in
+panel. Suggestions appear at the caret with prefix and fuzzy matches: Up/Down selects,
+Enter or Tab accepts, Escape dismisses, and Alt+D shows documentation for the selected suggestion.
+**Problems** lists reader issues and the latest located evaluation error in both
+editors. The next-problem shortcut defaults to Ctrl/⌘+G. Reader checks do not
+evaluate code and are not a complete syntax or semantic analysis.
+Use **Commands** for a searchable command palette, and **Settings** to configure
+its shortcuts and auto-indent, as well as theme, text size, session reset, and opt-in
 draft recovery for all editor tabs. Drafts are stored in browser session storage until
 cleared or the browser tab closes; duplicated browser tabs may inherit a copy.
 
@@ -748,6 +847,94 @@ displayed text, including a truncation notice when applicable.`;
       await showDocs();
       scrollDocsToAnchor(anchor);
     }
+
+    const libraryDialog = document.getElementById("library-dialog");
+    const librarySearch = document.getElementById("library-search");
+    const libraryCategory = document.getElementById("library-category");
+    const libraryResults = document.getElementById("library-results");
+    const libraryStatus = document.getElementById("library-status");
+    const libraryName = document.getElementById("library-name");
+    const libraryKind = document.getElementById("library-kind");
+    const libraryDoc = document.getElementById("library-doc");
+    const libraryInsert = document.getElementById("library-insert");
+    let libraryEntries = null;
+    let librarySelection = null;
+    let libraryRequest = 0;
+
+    function renderLibrary() {
+      const query = librarySearch.value.trim().toLocaleLowerCase();
+      const matches = (libraryEntries ?? []).filter(entry =>
+        (!libraryCategory.value || entry.category === libraryCategory.value)
+        && `${entry.name}\n${entry.documentation}`.toLocaleLowerCase().includes(query));
+      if (!matches.includes(librarySelection)) librarySelection = matches[0] ?? null;
+      const fragment = document.createDocumentFragment();
+      for (const entry of matches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button";
+        button.textContent = `${entry.name} — ${entry.category}`;
+        button.setAttribute("aria-pressed", String(entry === librarySelection));
+        button.addEventListener("click", () => {
+          librarySelection = entry;
+          renderLibrary();
+          libraryResults.querySelector('[aria-pressed="true"]')?.focus();
+        });
+        fragment.append(button);
+      }
+      libraryResults.replaceChildren(fragment);
+      libraryStatus.textContent = `${matches.length} ${matches.length === 1 ? "entry" : "entries"} found`;
+      libraryName.textContent = librarySelection?.name ?? "No matching entries";
+      libraryKind.textContent = librarySelection?.category ?? "";
+      libraryDoc.textContent = librarySelection
+        ? librarySelection.documentation || "Documentation is not available for this entry."
+        : "";
+      libraryInsert.disabled = !librarySelection;
+    }
+
+    async function loadLibrary() {
+      const request = ++libraryRequest;
+      libraryEntries = null;
+      librarySelection = null;
+      libraryResults.replaceChildren();
+      libraryName.textContent = "Loading library";
+      libraryKind.textContent = "";
+      libraryDoc.textContent = "";
+      libraryInsert.disabled = true;
+      libraryStatus.textContent = "Loading library…";
+      try {
+        const response = await fetch("/api/library");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (request !== libraryRequest || !libraryDialog.open) return;
+        libraryEntries = data.entries;
+        renderLibrary();
+      } catch (error) {
+        if (request !== libraryRequest || !libraryDialog.open) return;
+        libraryName.textContent = "Library unavailable";
+        libraryStatus.textContent = `Could not load library: ${error.message}. Use Reload to retry.`;
+      }
+    }
+
+    function openLibrary() {
+      if (libraryDialog.open) return;
+      libraryDialog.showModal();
+      librarySearch.focus();
+      if (libraryEntries === null) loadLibrary();
+      else renderLibrary();
+    }
+    document.getElementById("open-library").addEventListener("click", openLibrary);
+    document.getElementById("library-close").addEventListener("click", () => libraryDialog.close());
+    document.getElementById("library-reload").addEventListener("click", loadLibrary);
+    libraryDialog.addEventListener("close", () => { if (!libraryDialog.open) libraryRequest++; });
+    librarySearch.addEventListener("input", () => { if (libraryEntries !== null) renderLibrary(); });
+    libraryCategory.addEventListener("change", () => { if (libraryEntries !== null) renderLibrary(); });
+    libraryInsert.addEventListener("click", () => {
+      if (!librarySelection) return;
+      activeEditor.setRangeText(librarySelection.name, activeEditor.selectionStart, activeEditor.selectionEnd, "end");
+      editorChanged(activeEditor);
+      libraryDialog.close();
+      activeEditor.focus();
+    });
 
     document.getElementById("open-docs").addEventListener("click", () => { docsDialog.showModal(); showDocs(); });
     document.getElementById("close-docs").addEventListener("click", () => docsDialog.close());
@@ -954,8 +1141,22 @@ displayed text, including a truncation notice when applicable.`;
     function syncBufferControls() {
       newBuffer.disabled = busy || buffers.length >= 50;
       renameBuffer.disabled = busy;
+      duplicateBuffer.disabled = busy || buffers.length >= 50;
+      moveBufferLeft.disabled = busy || buffers.indexOf(currentBuffer) === 0;
+      moveBufferRight.disabled = busy || buffers.indexOf(currentBuffer) === buffers.length - 1;
       closeBuffer.disabled = busy || buffers.length === 1;
       for (const button of bufferTabs.querySelectorAll("button")) button.disabled = busy;
+    }
+
+    function updateBufferLabel(buffer) {
+      const button = document.getElementById(`buffer-${buffer.id}`);
+      if (!button) return;
+      const dirty = buffer.primary !== buffer.savedPrimary || buffer.secondary !== buffer.savedSecondary;
+      button.textContent = `${buffer.name}${dirty ? " •" : ""}`;
+      const label = dirty ? `${buffer.name} (unsaved changes)` : buffer.name;
+      const preview = (buffer.primary || buffer.secondary).slice(0, 160);
+      button.title = preview ? `${label}\n${preview}` : label;
+      button.setAttribute("aria-label", label);
     }
 
     function renderBuffers() {
@@ -969,9 +1170,52 @@ displayed text, including a truncation notice when applicable.`;
         button.setAttribute("aria-controls", "buffer-panel");
         button.setAttribute("aria-selected", String(buffer === currentBuffer));
         button.tabIndex = buffer === currentBuffer ? 0 : -1;
+        button.draggable = !busy;
         button.textContent = buffer.name;
         button.addEventListener("click", () => activateBuffer(buffer));
+        button.addEventListener("contextmenu", event => {
+          event.preventDefault();
+          openTabMenu(buffer);
+        });
+        button.addEventListener("dragstart", event => {
+          if (busy) { event.preventDefault(); return; }
+          draggedBuffer = buffer;
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", buffer.name);
+        });
+        button.addEventListener("dragover", event => {
+          if (!draggedBuffer || draggedBuffer === buffer || busy) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const before = event.clientX < button.getBoundingClientRect().left + button.offsetWidth / 2;
+          button.classList.toggle("drop-before", before);
+          button.classList.toggle("drop-after", !before);
+        });
+        button.addEventListener("dragleave", () => button.classList.remove("drop-before", "drop-after"));
+        button.addEventListener("drop", event => {
+          if (!draggedBuffer || draggedBuffer === buffer || busy) return;
+          event.preventDefault();
+          const before = event.clientX < button.getBoundingClientRect().left + button.offsetWidth / 2;
+          const sourceIndex = buffers.indexOf(draggedBuffer);
+          if (sourceIndex < 0) return;
+          buffers.splice(sourceIndex, 1);
+          const targetIndex = buffers.indexOf(buffer);
+          buffers.splice(targetIndex + (before ? 0 : 1), 0, draggedBuffer);
+          draggedBuffer = null;
+          renderBuffers();
+          saveDrafts();
+        });
+        button.addEventListener("dragend", () => {
+          draggedBuffer = null;
+          for (const tab of bufferTabs.querySelectorAll(".drop-before, .drop-after"))
+            tab.classList.remove("drop-before", "drop-after");
+        });
         button.addEventListener("keydown", event => {
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            event.preventDefault();
+            openTabMenu(buffer);
+            return;
+          }
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
           const index = buffers.indexOf(buffer);
@@ -981,6 +1225,7 @@ displayed text, including a truncation notice when applicable.`;
           bufferTabs.querySelector('[aria-selected="true"]').focus();
         });
         bufferTabs.append(button);
+        updateBufferLabel(buffer);
       }
       bufferPanel.setAttribute("aria-labelledby", `buffer-${currentBuffer.id}`);
       syncBufferControls();
@@ -1003,6 +1248,7 @@ displayed text, including a truncation notice when applicable.`;
       draft = buffer.draft;
       activeEditor = code;
       editorErrorRange = null;
+      secondaryError = null;
       errorLocationStatus.textContent = "";
       updateHistoryControls();
       updateEditor();
@@ -1030,6 +1276,24 @@ displayed text, including a truncation notice when applicable.`;
       renderBuffers();
       saveDrafts();
     });
+    duplicateBuffer.addEventListener("click", () => {
+      if (busy || buffers.length >= 50) return;
+      captureBuffer();
+      const buffer = createBuffer(`${currentBuffer.name.slice(0, 75)} copy`, currentBuffer.primary, currentBuffer.secondary);
+      buffers.splice(buffers.indexOf(currentBuffer) + 1, 0, buffer);
+      activateBuffer(buffer);
+      code.focus();
+    });
+    function moveCurrentBuffer(direction) {
+      const index = buffers.indexOf(currentBuffer);
+      const target = index + direction;
+      if (busy || target < 0 || target >= buffers.length) return;
+      [buffers[index], buffers[target]] = [buffers[target], buffers[index]];
+      renderBuffers();
+      saveDrafts();
+    }
+    moveBufferLeft.addEventListener("click", () => moveCurrentBuffer(-1));
+    moveBufferRight.addEventListener("click", () => moveCurrentBuffer(1));
     closeBuffer.addEventListener("click", () => {
       if (busy || buffers.length === 1) return;
       captureBuffer();
@@ -1041,11 +1305,39 @@ displayed text, including a truncation notice when applicable.`;
       renderBuffers();
       saveDrafts();
     });
+    function openTabMenu(buffer) {
+      if (busy) return;
+      activateBuffer(buffer);
+      document.getElementById("tab-menu-title").textContent = `Editor tab: ${buffer.name}`;
+      document.getElementById("tab-close").disabled = buffers.length === 1;
+      document.getElementById("tab-duplicate").disabled = buffers.length >= 50;
+      tabMenu.showModal();
+    }
+    for (const [action, target] of [["tab-save", "save-editor"], ["tab-rename", "rename-buffer"],
+      ["tab-duplicate", "duplicate-buffer"], ["tab-close", "close-buffer"]]) {
+      document.getElementById(action).addEventListener("click", () => {
+        tabMenu.close();
+        document.getElementById(target).click();
+      });
+    }
+    document.getElementById("tab-menu-cancel").addEventListener("click", () => tabMenu.close());
+    document.getElementById("tab-close-all").addEventListener("click", () => {
+      if (busy) return;
+      captureBuffer();
+      if (buffers.some(buffer => buffer.primary || buffer.secondary)
+        && !confirm("Close all editor tabs and discard their buffers?")) return;
+      const fresh = createBuffer("Tab 1");
+      buffers = [fresh];
+      tabMenu.close();
+      activateBuffer(fresh);
+      code.focus();
+    });
 
     function serializeDrafts() {
       captureBuffer();
       return JSON.stringify({
-        tabs: buffers.map(buffer => ({ name: buffer.name, primary: buffer.primary, secondary: buffer.secondary })),
+        tabs: buffers.map(buffer => ({ name: buffer.name, primary: buffer.primary, secondary: buffer.secondary,
+          savedPrimary: buffer.savedPrimary, savedSecondary: buffer.savedSecondary })),
         active: buffers.indexOf(currentBuffer),
       });
     }
@@ -1067,11 +1359,15 @@ displayed text, including a truncation notice when applicable.`;
         const entries = Array.isArray(drafts?.tabs) ? drafts.tabs : [drafts];
         if (!entries.length || entries.length > 50 || entries.some(entry =>
           typeof entry?.primary !== "string" || typeof entry?.secondary !== "string"
-          || (entry.name !== undefined && (typeof entry.name !== "string" || !entry.name.trim() || entry.name.length > 80))))
+          || (entry.name !== undefined && (typeof entry.name !== "string" || !entry.name.trim() || entry.name.length > 80))
+          || (entry.savedPrimary !== undefined && typeof entry.savedPrimary !== "string")
+          || (entry.savedSecondary !== undefined && typeof entry.savedSecondary !== "string")))
           throw new Error("Invalid saved drafts");
         if (drafts.tabs && (!Number.isInteger(drafts.active) || drafts.active < 0 || drafts.active >= entries.length))
           throw new Error("Invalid saved active tab");
-        buffers = entries.map((entry, index) => createBuffer(entry.name ?? `Tab ${index + 1}`, entry.primary, entry.secondary));
+        buffers = entries.map((entry, index) => Object.assign(
+          createBuffer(entry.name ?? `Tab ${index + 1}`, entry.primary, entry.secondary),
+          { savedPrimary: entry.savedPrimary ?? "", savedSecondary: entry.savedSecondary ?? "" }));
         currentBuffer = buffers[drafts.tabs ? drafts.active : 0];
         code.value = currentBuffer.primary;
         secondaryCode.value = currentBuffer.secondary;
@@ -1097,6 +1393,18 @@ displayed text, including a truncation notice when applicable.`;
       } catch (error) {
         draftRecovery.checked = !draftRecovery.checked;
         setStatus(`Could not change draft recovery: ${error.message}`, "error");
+      }
+    });
+    try {
+      autoIndent.checked = localStorage.getItem("lisp-auto-indent") !== "off";
+    } catch (error) {
+      setStatus(`Could not restore auto-indent preference: ${error.message}`, "error");
+    }
+    autoIndent.addEventListener("change", () => {
+      try {
+        localStorage.setItem("lisp-auto-indent", autoIndent.checked ? "on" : "off");
+      } catch (error) {
+        setStatus(`Could not save auto-indent preference: ${error.message}`, "error");
       }
     });
     document.getElementById("clear-drafts").addEventListener("click", () => {
@@ -1184,6 +1492,8 @@ displayed text, including a truncation notice when applicable.`;
 
     function clearErrorLocation() {
       editorErrorRange = null;
+      editorErrorMessage = "";
+      secondaryError = null;
       errorLocationStatus.textContent = "";
       recordEditor(code);
       updateEditor();
@@ -1202,7 +1512,7 @@ displayed text, including a truncation notice when applicable.`;
       return Math.min(start + Math.max(0, column - 1), lineEnd < 0 ? text.length : lineEnd);
     }
 
-    function showErrorLocation(source, expression, editorOffset, editor = code) {
+    function showErrorLocation(source, expression, editorOffset, editor = code, message = "") {
       if (!source) return;
       const location = `line ${source.startLine}, column ${source.startColumn}`;
       const sourceName = source.sourceName ? `${source.sourceName}: ` : "";
@@ -1213,8 +1523,11 @@ displayed text, including a truncation notice when applicable.`;
       const end = editorOffset + offsetAtLineColumn(expression, source.endLine, source.endColumn);
       if (editor === code) {
         editorErrorRange = { start, end: Math.max(start + 1, end) };
-        updateEditor();
+        editorErrorMessage = message;
+      } else {
+        secondaryError = { start, end: Math.max(start + 1, end), message };
       }
+      updateEditor();
       if (editor === secondaryCode && splitEditor.hidden) toggleSplit.click();
       if (workspace.dataset.focus === "console") focusConsole.click();
       editor.setSelectionRange(start, start);
@@ -1233,6 +1546,48 @@ displayed text, including a truncation notice when applicable.`;
       }
       const selected = code.selectionStart !== code.selectionEnd;
       const bracket = bracketAtCaret(editorAnalysis, code.selectionStart, selected);
+      displayedProblems = [];
+      let truncated = false;
+      for (const editor of [code, secondaryCode]) {
+        let cached = readerCache.get(editor);
+        if (!cached || cached.text !== editor.value) {
+          cached = { text: editor.value, ...readerDiagnostics(editor.value) };
+          readerCache.set(editor, cached);
+        }
+        truncated ||= cached.truncated;
+        const evaluation = editor === code && editorErrorRange
+          ? { ...editorErrorRange, message: editorErrorMessage || "Evaluation error" } : editor === secondaryCode ? secondaryError : null;
+        const issues = evaluation ? [...cached.issues, evaluation] : cached.issues;
+        editor.setAttribute("aria-invalid", String(issues.length > 0));
+        editor.title = issues.length ? issues[0].message : "";
+        for (const issue of issues) {
+          const before = editor.value.slice(0, issue.start).split("\n");
+          displayedProblems.push({ editor, ...issue, evaluation: issue === evaluation, line: before.length, column: before.at(-1).length + 1 });
+        }
+      }
+      const signature = JSON.stringify([displayedProblems.map(issue =>
+        [issue.editor === code ? 0 : 1, issue.start, issue.end, issue.message, issue.line, issue.column, issue.evaluation]), truncated]);
+      if (signature !== problemsSignature) {
+        problemsSignature = signature;
+        const problems = document.getElementById("problems-list");
+        problems.replaceChildren();
+        for (const issue of displayedProblems) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "button";
+          button.textContent = `${issue.editor === code ? "Editor" : "Second editor"}, line ${issue.line}, column ${issue.column}: ${issue.message}`;
+          button.addEventListener("click", () => goToProblem(issue));
+          problems.append(button);
+        }
+        if (truncated) {
+          const notice = document.createElement("p");
+          notice.textContent = "Showing up to 100 reader problems per editor.";
+          problems.append(notice);
+        }
+        if (!problems.hasChildNodes()) problems.textContent = "No problems.";
+      }
+      document.getElementById("next-problem").disabled = displayedProblems.length === 0;
+      const primaryIssues = readerCache.get(code).issues;
       const fragment = document.createDocumentFragment();
       for (const token of editorAnalysis.tokens) {
         const content = text.slice(token.start, token.end);
@@ -1247,6 +1602,11 @@ displayed text, including a truncation notice when applicable.`;
             if (position > token.start && position < token.end) boundaries.push(position);
           }
         }
+        for (const issue of primaryIssues) {
+          for (const position of [issue.start, issue.end]) {
+            if (position > token.start && position < token.end) boundaries.push(position);
+          }
+        }
         boundaries.sort((left, right) => left - right);
         for (let index = 0; index < boundaries.length - 1; index++) {
           const start = boundaries[index];
@@ -1254,10 +1614,12 @@ displayed text, including a truncation notice when applicable.`;
           if (start === end) continue;
           const classes = [];
           if (token.type) classes.push(`syntax-${token.type}`);
+          if (primaryIssues.some(issue => start < issue.end && end > issue.start)) classes.push("bracket-problem");
           if (indentPositions.has(start) && text[start] === " ") classes.push("indent-guide");
           if (bracket && (start === bracket.position || start === bracket.match)) {
             classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
           }
+
           if (editorErrorRange && start < editorErrorRange.end && end > editorErrorRange.start) classes.push("error-location");
           if (classes.length) {
             const span = document.createElement("span");
@@ -1271,12 +1633,52 @@ displayed text, including a truncation notice when applicable.`;
       }
       if (text.endsWith("\n")) fragment.appendChild(document.createTextNode(" "));
       highlight.replaceChildren(fragment);
+      const secondaryFragment = document.createDocumentFragment();
+      const secondaryIssues = displayedProblems.filter(issue => issue.editor === secondaryCode);
+      const secondaryBoundaries = [0, secondaryCode.value.length];
+      for (const issue of secondaryIssues) secondaryBoundaries.push(
+        Math.min(issue.start, secondaryCode.value.length), Math.min(issue.end, secondaryCode.value.length));
+      secondaryBoundaries.sort((left, right) => left - right);
+      for (let index = 0; index < secondaryBoundaries.length - 1; index++) {
+        const start = secondaryBoundaries[index];
+        const end = secondaryBoundaries[index + 1];
+        if (start === end) continue;
+        const issue = secondaryIssues.find(item => start < item.end && end > item.start);
+        const part = secondaryCode.value.slice(start, end);
+        if (issue) {
+          const span = document.createElement("span");
+          span.className = issue.evaluation ? "error-location" : "bracket-problem";
+          span.textContent = part;
+          secondaryFragment.append(span);
+        } else secondaryFragment.append(document.createTextNode(part));
+      }
+      if (secondaryCode.value.endsWith("\n")) secondaryFragment.append(document.createTextNode(" "));
+      secondaryHighlight.replaceChildren(secondaryFragment);
+      secondaryHighlight.scrollTop = secondaryCode.scrollTop;
+      secondaryHighlight.scrollLeft = secondaryCode.scrollLeft;
       parenStatus.textContent = bracket ? (bracket.match === null ? "Unmatched bracket" : "Matching brackets") : "";
       parenStatus.dataset.unmatched = String(bracket?.match === null);
       updateCursorPosition();
       runSelection.disabled = busy || !text.slice(code.selectionStart, code.selectionEnd).trim();
       syncEditorScroll();
     }
+
+    function goToProblem(issue) {
+      if (issue.editor === secondaryCode && splitEditor.hidden) toggleSplit.click();
+      if (workspace.dataset.focus === "console") focusConsole.click();
+      issue.editor.focus();
+      issue.editor.setSelectionRange(issue.start, issue.start);
+      if (issue.editor === code) updateEditor();
+    }
+
+    function nextProblem() {
+      if (!displayedProblems.length) return;
+      const current = displayedProblems.findIndex(issue =>
+        issue.editor === activeEditor && issue.start > activeEditor.selectionStart);
+      const firstOther = displayedProblems.findIndex(issue => issue.editor !== activeEditor);
+      goToProblem(displayedProblems[current >= 0 ? current : firstOther >= 0 ? firstOther : 0]);
+    }
+    document.getElementById("next-problem").addEventListener("click", nextProblem);
 
     function resizeHighlight() {
       const style = getComputedStyle(code);
@@ -1363,6 +1765,11 @@ displayed text, including a truncation notice when applicable.`;
     document.getElementById("save-editor").addEventListener("click", () => {
       try {
         downloadText("lisp-expression.scm", activeEditor.value);
+        captureBuffer();
+        if (activeEditor === code) currentBuffer.savedPrimary = code.value;
+        else currentBuffer.savedSecondary = secondaryCode.value;
+        updateBufferLabel(currentBuffer);
+        saveDrafts();
         setStatus("Editor download started");
       } catch (error) {
         setStatus(`Editor download failed: ${error.message}`, "error");
@@ -1908,7 +2315,7 @@ displayed text, including a truncation notice when applicable.`;
           append("output", "Status", "Evaluation stopped.");
         } else if (data.error) {
           const entry = append("error", "Error", data.error);
-          showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor);
+          showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor, data.error);
           if (editorOffset !== null && data.errorSource?.sourceName === "<web>"
             && sourceSnapshot.slice(editorOffset, editorOffset + expr.length) === expr) {
             const jump = document.createElement("button");
@@ -1931,7 +2338,7 @@ displayed text, including a truncation notice when applicable.`;
                 return;
               }
               activateBuffer(buffer);
-              showErrorLocation(data.errorSource, expr, editorOffset, sourceEditor);
+              showErrorLocation(data.errorSource, expr, editorOffset, sourceEditor, data.error);
             });
             entry.append(jump);
           }
@@ -2061,6 +2468,8 @@ displayed text, including a truncation notice when applicable.`;
 
     function recordEditor(editor) {
       editorHistories.get(editor).record(editor.value, editor.selectionStart, editor.selectionEnd);
+      captureBuffer();
+      updateBufferLabel(currentBuffer);
       saveDrafts();
     }
     function restoreEditor(editor, direction) {
@@ -2068,12 +2477,14 @@ displayed text, including a truncation notice when applicable.`;
       if (!snapshot) { setStatus(`Nothing to ${direction}`); return; }
       editor.value = snapshot.text;
       editor.setSelectionRange(snapshot.start, snapshot.end);
+      captureBuffer();
+      updateBufferLabel(currentBuffer);
       saveDrafts();
       if (editor === code) {
         editorErrorRange = null;
         errorLocationStatus.textContent = "";
         updateEditor();
-      }
+      } else { secondaryError = null; updateEditor(); }
       editor.focus();
     }
     for (const editor of [code, secondaryCode]) {
@@ -2093,6 +2504,7 @@ displayed text, including a truncation notice when applicable.`;
     function editorChanged(editor) {
       recordEditor(editor);
       if (editor === code) clearErrorLocation();
+      else { secondaryError = null; updateEditor(); }
       editor.focus();
     }
 
@@ -2116,9 +2528,9 @@ displayed text, including a truncation notice when applicable.`;
       submitExpression(selected || secondaryCode.value, selected ? secondaryCode.selectionStart : 0, secondaryCode);
     });
     secondaryCode.addEventListener("keydown", event => {
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.isComposing) {
+      if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
         event.preventDefault();
-        runSecondary.click();
+        insertIndentedNewline(secondaryCode);
       }
     });
     snippet.addEventListener("change", () => {
@@ -2269,6 +2681,7 @@ displayed text, including a truncation notice when applicable.`;
     let completionContext = null;
     function hideSuggestions() {
       completion.hidden = true;
+      completionDoc.hidden = true;
       if (completionContext) completionContext.editor.removeAttribute("aria-activedescendant");
       completionContext = null;
     }
@@ -2294,10 +2707,14 @@ displayed text, including a truncation notice when applicable.`;
       const x = markerBounds.left - editor.scrollLeft;
       const y = markerBounds.bottom - editor.scrollTop;
       mirror.remove();
-      const menuHeight = completion.offsetHeight;
-      completion.style.left = `${Math.max(4, Math.min(x, innerWidth - completion.offsetWidth - 4))}px`;
+      const menuHeight = completion.offsetHeight + completionDoc.offsetHeight;
+      const left = Math.max(4, Math.min(x, innerWidth - Math.max(completion.offsetWidth, completionDoc.offsetWidth) - 4));
+      completion.style.left = `${left}px`;
       const top = y + menuHeight <= innerHeight ? y : markerBounds.top - editor.scrollTop - menuHeight;
-      completion.style.top = `${Math.max(4, Math.min(top, innerHeight - menuHeight - 4))}px`;
+      const boundedTop = Math.max(4, Math.min(top, innerHeight - menuHeight - 4));
+      completion.style.top = `${boundedTop}px`;
+      completionDoc.style.left = `${left}px`;
+      completionDoc.style.top = `${boundedTop + completion.offsetHeight}px`;
     }
     function selectSuggestion() {
       if (!completion.value || !completionContext) return;
@@ -2308,6 +2725,7 @@ displayed text, including a truncation notice when applicable.`;
         return;
       }
       const value = completion.value;
+      completionUsage.set(value, (completionUsage.get(value) ?? 0) + 1);
       hideSuggestions();
       editor.setRangeText(value, start, end, "end");
       editorChanged(editor);
@@ -2315,7 +2733,7 @@ displayed text, including a truncation notice when applicable.`;
     function updateSuggestions(editor) {
       const caret = editor.selectionStart;
       const prefix = /[^\s()[\]";'`,]*$/.exec(editor.value.slice(0, caret))[0];
-      const allMatches = editor.selectionEnd === caret ? completionMatches(editor.value, caret, [...symbolNames]) : [];
+      const allMatches = editor.selectionEnd === caret ? completionMatches(editor.value, caret, [...symbolNames], completionUsage) : [];
       const matches = allMatches.slice(0, 30);
       hideSuggestions();
       completion.replaceChildren();
@@ -2328,6 +2746,7 @@ displayed text, including a truncation notice when applicable.`;
       completion.selectedIndex = 0;
       completionContext = { editor, start: caret - prefix.length, end: caret, prefix };
       completion.hidden = false;
+      completionDoc.hidden = false;
       editor.setAttribute("aria-activedescendant", completion.options[0].id);
       positionSuggestions(editor, caret);
       return matches.length;
@@ -2338,8 +2757,13 @@ displayed text, including a truncation notice when applicable.`;
         if (completionContext?.editor === editor) positionSuggestions(editor, completionContext.end);
       });
       editor.addEventListener("keydown", event => {
-        if (completion.hidden || completionContext?.editor !== editor || event.isComposing
-          || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (completion.hidden || completionContext?.editor !== editor || event.isComposing) return;
+        if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === "d") {
+          event.preventDefault();
+          completionDoc.click();
+          return;
+        }
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         if (event.key === "Escape") {
           event.preventDefault();
           hideSuggestions();
@@ -2355,7 +2779,7 @@ displayed text, including a truncation notice when applicable.`;
       });
       editor.addEventListener("blur", () => {
         setTimeout(() => {
-          if (document.activeElement !== completion && document.activeElement !== editor) hideSuggestions();
+          if (document.activeElement !== completion && document.activeElement !== completionDoc && document.activeElement !== editor) hideSuggestions();
         }, 0);
       });
     }
@@ -2379,6 +2803,13 @@ displayed text, including a truncation notice when applicable.`;
     });
     completion.addEventListener("change", selectSuggestion);
     completion.addEventListener("click", selectSuggestion);
+    completionDoc.addEventListener("click", () => {
+      if (!completion.value || !completionContext) return;
+      if (busy || pause) { setStatus("Finish the current evaluation before looking up documentation", "error"); return; }
+      const name = completion.value;
+      hideSuggestions();
+      submitExpression(`:doc ${name}`);
+    });
     completion.addEventListener("keydown", event => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -2459,6 +2890,7 @@ displayed text, including a truncation notice when applicable.`;
         if (action === "edit") {
           if (code.value && code.value !== contents && !confirm("Replace the expression in the editor?")) return;
           code.value = contents;
+          currentBuffer.savedPrimary = contents;
           historyIndex = history.length;
           draft = contents;
           updateHistoryControls();
@@ -2546,29 +2978,10 @@ displayed text, including a truncation notice when applicable.`;
       }
     });
 
-    function insertIndentedNewline() {
-      const text = code.value;
-      const caret = code.selectionStart;
-      const lineStart = Math.max(text.lastIndexOf("\n", caret - 1), text.lastIndexOf("\r", caret - 1)) + 1;
-      const currentIndent = /^[ \t]*/.exec(text.slice(lineStart, caret))[0];
-      const inCommentOrString = editorAnalysis.tokens.some(token =>
-        (token.type === "comment" || token.type === "string") && caret >= token.start && caret < token.end);
-      const opening = !inCommentOrString
-        ? editorAnalysis.tokens.filter(token => {
-          const character = text[token.start];
-          const match = editorAnalysis.brackets.get(token.start);
-          return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
-        }).at(-1)
-        : null;
-      let indent = currentIndent;
-      if (opening) {
-        const openingLineStart = Math.max(text.lastIndexOf("\n", opening.start - 1), text.lastIndexOf("\r", opening.start - 1)) + 1;
-        const openingIndent = /^[ \t]*/.exec(text.slice(openingLineStart, opening.start))[0] + "  ";
-        if (openingIndent.length > indent.length) indent = openingIndent;
-      }
-      code.setRangeText(`\n${indent}`, code.selectionStart, code.selectionEnd, "end");
-      clearErrorLocation();
-      updateEditor();
+    function insertIndentedNewline(editor = code) {
+      const indent = autoIndent.checked ? newlineIndent(editor.value, editor.selectionStart) : "";
+      editor.setRangeText(`\n${indent}`, editor.selectionStart, editor.selectionEnd, "end");
+      editorChanged(editor);
     }
 
     code.addEventListener("keydown", (event) => {
@@ -2604,11 +3017,8 @@ displayed text, including a truncation notice when applicable.`;
           code.setRangeText("", caret - 1, caret + 1, "start");
           clearErrorLocation();
         }
-      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        const selection = code.value.slice(code.selectionStart, code.selectionEnd);
-        submitExpression(code.selectionStart === code.selectionEnd ? code.value : selection, code.selectionStart === code.selectionEnd ? 0 : code.selectionStart);
       } else if (event.key === "Enter" && !event.isComposing) {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
         if (event.shiftKey) {
           insertIndentedNewline();
@@ -2630,17 +3040,211 @@ displayed text, including a truncation notice when applicable.`;
       errorLocationStatus.textContent = "";
       updateEditor();
     });
+    secondaryCode.addEventListener("input", () => {
+      secondaryError = null;
+      updateEditor();
+    });
     code.addEventListener("scroll", syncEditorScroll);
+    secondaryCode.addEventListener("scroll", () => {
+      secondaryHighlight.scrollTop = secondaryCode.scrollTop;
+      secondaryHighlight.scrollLeft = secondaryCode.scrollLeft;
+    });
     document.addEventListener("selectionchange", () => {
       if (document.activeElement === code) updateEditor();
       if (completionContext && (completionContext.editor.selectionStart !== completionContext.end
         || completionContext.editor.selectionEnd !== completionContext.end)) hideSuggestions();
     });
     new ResizeObserver(resizeHighlight).observe(code);
+    const commandDialog = document.getElementById("command-dialog");
+    const commandSearch = document.getElementById("command-search");
+    const commandResults = document.getElementById("command-results");
+    const shortcutsDialog = document.getElementById("shortcuts-dialog");
+    const shortcutSettings = document.getElementById("shortcut-settings");
+    const shortcutStatus = document.getElementById("shortcut-status");
+    const commands = [
+      { id: "palette", label: "Open command palette", defaultKey: "mod+shift+p", run: openCommands },
+      { id: "library", label: "Open library browser", defaultKey: "", run: openLibrary },
+      { id: "run", label: "Run selection or expression", defaultKey: "mod+enter", editorOnly: true, run: () => {
+        const editor = activeEditor;
+        const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+        submitExpression(selected || editor.value, selected ? editor.selectionStart : 0, editor);
+      } },
+      { id: "format", label: "Format code", defaultKey: "", run: () => document.getElementById("format-structure").click() },
+      { id: "history", label: "Search history", defaultKey: "", run: () => document.getElementById("history-search-open").click() },
+      { id: "clear", label: "Clear console output", defaultKey: "", run: () => clear.click() },
+      { id: "new-tab", label: "New editor tab", defaultKey: "", run: () => newBuffer.click() },
+      { id: "close-tab", label: "Close editor tab", defaultKey: "", run: () => closeBuffer.click() },
+      { id: "next-problem", label: "Next problem", defaultKey: "mod+g", editorOnly: true, run: nextProblem },
+      { id: "theme", label: "Toggle light / dark theme", defaultKey: "", run: () => {
+        theme.value = theme.value === "light" ? "dark" : "light";
+        theme.dispatchEvent(new Event("change"));
+      } },
+    ];
+    const defaultShortcuts = Object.fromEntries(commands.map(command => [command.id, command.defaultKey]));
+    let shortcuts = { ...defaultShortcuts };
+    try {
+      const saved = localStorage.getItem("lisp-shortcuts");
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        const values = commands.map(command => {
+          const value = parsed?.[command.id];
+          if (value === undefined) return command.defaultKey;
+          if (typeof value !== "string") return value;
+          if (validShortcut(value)) return value;
+          return /^(?:enter|shift\+[pfhlkju])$/.test(value) ? `mod+${value}` : value;
+        });
+        if (values.some(value => !validShortcut(value))
+          || values.some((value, index) => values.slice(index + 1).some(other => shortcutsConflict(value, other))))
+          throw new Error("Invalid shortcut settings");
+        shortcuts = Object.fromEntries(commands.map((command, index) => [command.id, values[index]]));
+      }
+    } catch (error) {
+      setStatus(`Could not restore shortcuts: ${error.message}`, "error");
+    }
+    function renderShortcuts() {
+      shortcutSettings.replaceChildren();
+      for (const command of commands) {
+        const row = document.createElement("div");
+        row.className = "shortcut-row";
+        const label = document.createElement("span");
+        label.textContent = command.label;
+        const controls = document.createElement("div");
+        const record = document.createElement("button");
+        record.type = "button";
+        record.className = "button";
+        record.textContent = `Record: ${formatShortcut(shortcuts[command.id])}`;
+        record.setAttribute("aria-label", `Record shortcut for ${command.label}: ${formatShortcut(shortcuts[command.id])}`);
+        const clearShortcut = document.createElement("button");
+        clearShortcut.type = "button";
+        clearShortcut.className = "button";
+        clearShortcut.textContent = "Clear";
+        clearShortcut.setAttribute("aria-label", `Clear shortcut for ${command.label}`);
+        let recording = false;
+        const save = value => {
+          if (value && Object.entries(shortcuts).some(([id, key]) => id !== command.id && shortcutsConflict(key, value))) {
+            shortcutStatus.textContent = "That shortcut is already assigned.";
+            return false;
+          }
+          const updated = { ...shortcuts, [command.id]: value };
+          try {
+            localStorage.setItem("lisp-shortcuts", JSON.stringify(updated));
+            shortcuts = updated;
+            shortcutStatus.textContent = "Shortcut saved.";
+            renderShortcuts();
+            return true;
+          } catch (error) {
+            shortcutStatus.textContent = `Could not save shortcuts: ${error.message}`;
+            return false;
+          }
+        };
+        record.addEventListener("click", () => {
+          recording = true;
+          record.textContent = "Press a shortcut (Escape to cancel)";
+          shortcutStatus.textContent = "Recording shortcut.";
+        });
+        record.addEventListener("blur", () => {
+          if (!recording) return;
+          recording = false;
+          record.textContent = `Record: ${formatShortcut(shortcuts[command.id])}`;
+        });
+        record.addEventListener("keydown", event => {
+          if (!recording) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === "Escape") {
+            recording = false;
+            record.textContent = `Record: ${formatShortcut(shortcuts[command.id])}`;
+            shortcutStatus.textContent = "Recording cancelled.";
+            return;
+          }
+          const value = shortcutFromEvent(event);
+          if (!value) {
+            if (!["Control", "Meta", "Alt", "Shift"].includes(event.key))
+              shortcutStatus.textContent = "Use a modified key or function key.";
+            return;
+          }
+          const key = event.key.toLowerCase();
+          if (((event.ctrlKey || event.metaKey) && (key === "/" || (!event.altKey && ["z", "y"].includes(key))))
+            || (event.altKey && ["arrowup", "arrowdown", "d"].includes(key))
+            || (key === "enter" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey)) {
+            shortcutStatus.textContent = "That shortcut is used by the editor.";
+            return;
+          }
+          if (save(value)) shortcutSettings.querySelectorAll(".shortcut-row")[commands.indexOf(command)]
+            ?.querySelector("button")?.focus();
+        });
+        clearShortcut.addEventListener("click", () => save(""));
+        controls.append(record, clearShortcut);
+        row.append(label, controls);
+        shortcutSettings.append(row);
+      }
+    }
+    function renderCommands() {
+      const query = commandSearch.value.trim().toLowerCase();
+      commandResults.replaceChildren();
+      for (const command of commands.filter(item => {
+        let index = 0;
+        for (const character of item.label.toLowerCase()) if (character === query[index]) index++;
+        return index === query.length;
+      })) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button";
+        const binding = formatShortcut(shortcuts[command.id]);
+        button.textContent = `${command.label}${shortcuts[command.id] ? ` — ${binding}` : ""}`;
+        button.addEventListener("click", () => {
+          commandDialog.close();
+          if (command.id !== "palette") command.run();
+        });
+        commandResults.append(button);
+      }
+      if (!commandResults.hasChildNodes()) commandResults.textContent = "No matching commands.";
+    }
+    function openCommands() {
+      if (commandDialog.open) return;
+      commandSearch.value = "";
+      renderCommands();
+      commandDialog.showModal();
+      commandSearch.focus();
+    }
+    document.getElementById("command-open").addEventListener("click", openCommands);
+    document.getElementById("command-close").addEventListener("click", () => commandDialog.close());
+    commandSearch.addEventListener("input", renderCommands);
+    commandSearch.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commandResults.querySelector("button")?.click();
+      }
+    });
+    document.getElementById("shortcuts-open").addEventListener("click", () => {
+      shortcutStatus.textContent = "";
+      renderShortcuts();
+      shortcutsDialog.showModal();
+    });
+    document.getElementById("shortcuts-close").addEventListener("click", () => shortcutsDialog.close());
+    document.getElementById("shortcuts-reset").addEventListener("click", () => {
+      try {
+        localStorage.setItem("lisp-shortcuts", JSON.stringify(defaultShortcuts));
+        shortcuts = { ...defaultShortcuts };
+        renderShortcuts();
+        shortcutStatus.textContent = "Default shortcuts restored.";
+      } catch (error) {
+        shortcutStatus.textContent = `Could not reset shortcuts: ${error.message}`;
+      }
+    });
+    document.addEventListener("keydown", event => {
+      if (event.isComposing || document.querySelector("dialog[open]")) return;
+      const command = commands.find(item => shortcutMatches(shortcuts[item.id], event));
+      if (!command || (command.editorOnly && ![code, secondaryCode].includes(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      command.run();
+    }, true);
     renderBuffers();
     updateEditor();
     resizeHighlight();
     codeWrap.classList.add("highlighting");
+    document.getElementById("secondary-wrap").classList.add("highlighting");
     updateSessionLabel();
     updateHistoryControls();
     recoverSession(sessionId);

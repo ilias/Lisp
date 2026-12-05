@@ -66,7 +66,8 @@ dotnet run --project Lisp.Web
 Then open `http://localhost:5000` (or the port shown at startup).
 
 Enter a complete expression to evaluate it; **Shift+Enter** inserts an indented
-line, and Enter continues an expression with an unmatched opening bracket.
+line, and Enter continues an expression with an unmatched opening bracket. Auto-indent
+can be disabled in **Settings**; it also applies to new lines in the second editor.
 Brackets and strings auto-pair. The editor highlights Scheme syntax and matching
 brackets, reports the cursor position, and marks source locations for evaluation
 errors. When an error has a location in an unchanged editor buffer, **Go to error**
@@ -90,7 +91,12 @@ The browser remembers text size, theme, panel width, and whether the
 **Examples & tutorial** sidebar is open. The sidebar is closed initially;
 on smaller screens it appears below the workspace when opened.
 Editor tabs each retain their own primary and secondary buffers and undo histories;
-use **+**, **Rename**, and **Close** to manage them. All editor tabs share the same
+use **+**, **Rename**, **Duplicate**, the move arrows, and **Close** to manage them.
+Drag tabs to reorder them, or right-click a tab (Shift+F10 on a focused tab) for
+save, rename, duplicate, close, and close-all actions. Closing all creates an empty
+tab and asks for confirmation before discarding nonempty buffers.
+A dot indicates that either buffer differs from its last opened or downloaded content;
+downloading does not guarantee that the browser saved the file. All editor tabs share the same
 interpreter session. Switching tabs is disabled during an evaluation.
 **Settings** also offers opt-in draft recovery for all editor tabs in the current browser tab.
 Drafts are kept in browser session storage, which survives refresh but normally ends
@@ -113,12 +119,15 @@ Open **Editor tools** for templates, find and replace, formatting, file actions,
 and performance tools. The editor offers categorized templates, nested-bracket colors, line comment
 toggling (Ctrl/Command+/), and a **Suggest** button for common Scheme forms and
 procedures. Suggestions appear near the caret while typing; use Up/Down to choose,
-Enter or Tab to accept, and Escape to dismiss. **Suggest** refreshes bindings
-from the current idle session (up to 4,096 symbols, with 30 matches shown).
+Enter or Tab to accept, Escape to dismiss, and Alt+D for documentation on the
+selected suggestion. **Suggest** refreshes bindings
+from the current idle session (up to 4,096 symbols, with 30 matches shown). Prefix
+matches are followed by fuzzy subsequence matches, ranked within each group by
+acceptances during the current page visit.
 Result symbols known to the suggestion list link to `:doc`. **Find & replace**
 and templates operate on the last-focused editor.
 **Split editor** opens a second expression editor; its contents are retained when
-hidden, and its Run button or Ctrl/Command+Enter evaluates its selection or text.
+hidden, and its Run button or the default Ctrl/Command+Enter shortcut evaluates its selection or text.
 **Indent code** adjusts leading whitespace, while Undo/Redo (Ctrl/Command+Z and
 Ctrl/Command+Shift+Z) keep a bounded edit history. **Format code** reflows Scheme
 forms; surrounding layout at comments is preserved while nested forms are formatted,
@@ -129,6 +138,25 @@ matching tokens in both buffers, including shadowed bindings and quoted symbols;
 it does not alter live session bindings. **Vim / Emacs editor** opens the
 last-focused buffer in a separate CodeMirror editor; Apply copies the changes
 back. The guided tutorial checks each step in the current session.
+The **Problems** panel checks both editors as you type for reader issues such as
+unclosed parentheses and strings, invalid ranges, and unknown reader dispatches.
+It also lists the latest located evaluation error. Select a problem or use
+Ctrl/Command+G (by default) to jump to the next one. Checks do not evaluate code
+or expand ranges; they are bounded to 100 reader problems per editor and do not
+validate every numeric literal, macro, binding, or semantic error.
+
+**Library browser** searches the web profile's startup procedures, primitives,
+and macros by name or documentation. Select an entry to see its signature and
+documentation (including examples when available), or insert its name into the
+last-focused editor. It is a read-only startup catalog, so session definitions
+and redefinitions are not reflected.
+
+**Commands** opens a searchable command palette (default Ctrl/Command+Shift+P).
+Use **Settings → Keyboard shortcuts** to record or clear shortcuts for its
+commands; changes are saved in browser local storage. Ctrl, Command, or Alt
+combinations, Shift with a non-printing key, and function keys are supported,
+except shortcuts used by the editor. Browser- or system-reserved
+shortcuts may not be available. Run and next-problem shortcuts apply when an editor has focus.
 
 Simple printed list results can be expanded as a tree, or as a table for
 rectangular lists. ANSI SGR foreground/background colors and bold are displayed

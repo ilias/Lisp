@@ -5,6 +5,64 @@ export const completions = [
   "pair?", "number?", "string?", "display", "newline", "apply", "call/cc",
 ];
 
+export function shortcutFromEvent(event) {
+  if (event.isComposing || event.getModifierState?.("AltGraph")
+    || ["Control", "Meta", "Alt", "Shift", "Dead", "Unidentified"].includes(event.key)) return null;
+  const modifiers = [];
+  if (event.ctrlKey) modifiers.push("ctrl");
+  if (event.metaKey) modifiers.push("meta");
+  if (event.altKey) modifiers.push("alt");
+  if (event.shiftKey) modifiers.push("shift");
+  if (!event.ctrlKey && !event.metaKey && !event.altKey
+    && !(event.shiftKey && event.key.length > 1)
+    && !/^F(?:[1-9]|1\d|2[0-4])$/.test(event.key))
+    return null;
+  return [...modifiers, encodeURIComponent(event.key.toLowerCase())].join("+");
+}
+
+export function validShortcut(binding) {
+  if (binding === "") return true;
+  if (typeof binding !== "string" || binding.length > 120) return false;
+  const parts = binding.split("+");
+  const encoded = parts.pop();
+  const order = ["mod", "ctrl", "meta", "alt", "shift"];
+  if (!encoded || new Set(parts).size !== parts.length
+    || parts.some((part, index) => !order.includes(part) || (index > 0 && order.indexOf(parts[index - 1]) >= order.indexOf(part)))
+    || (parts.includes("mod") && (parts.includes("ctrl") || parts.includes("meta")))) return false;
+  try {
+    const key = decodeURIComponent(encoded);
+    return key.length > 0 && key.length <= 40 && encodeURIComponent(key) === encoded
+      && (parts.some(part => ["mod", "ctrl", "meta", "alt"].includes(part))
+        || (parts.includes("shift") && key.length > 1) || /^f(?:[1-9]|1\d|2[0-4])$/.test(key));
+  } catch (error) {
+    if (error instanceof URIError) return false;
+    throw error;
+  }
+}
+
+export function shortcutMatches(binding, event) {
+  if (!binding || !validShortcut(binding)) return false;
+  const actual = shortcutFromEvent(event);
+  if (!actual) return false;
+  if (!binding.startsWith("mod+")) return binding === actual;
+  return actual === binding.replace("mod+", "ctrl+") || actual === binding.replace("mod+", "meta+");
+}
+
+export function shortcutsConflict(first, second) {
+  if (!first || !second) return false;
+  const variants = binding => binding.startsWith("mod+")
+    ? [binding.replace("mod+", "ctrl+"), binding.replace("mod+", "meta+")] : [binding];
+  return variants(first).some(binding => variants(second).includes(binding));
+}
+
+export function formatShortcut(binding) {
+  if (!binding) return "None";
+  const parts = binding.split("+");
+  const key = decodeURIComponent(parts.pop());
+  const labels = { mod: "Ctrl/⌘", ctrl: "Ctrl", meta: "⌘", alt: "Alt", shift: "Shift" };
+  return [...parts.map(part => labels[part]), key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key].join(" + ");
+}
+
 export function limitConsoleLines(texts, maxLines) {
   const entries = Array(texts.length).fill(null);
   let remaining = maxLines;
@@ -27,13 +85,63 @@ export function limitConsoleLines(texts, maxLines) {
   return { entries, truncated };
 }
 
-export function completionMatches(text, caret, words = completions) {
+export function completionMatches(text, caret, words = completions, usage = new Map()) {
   const inside = analyzeScheme(text).tokens.some(token =>
     (token.type === "string" || token.type === "comment") && token.start < caret && caret <= token.end);
   if (inside) return [];
   const prefix = /[^\s()[\]";'`,]*$/.exec(text.slice(0, caret))[0];
   if (!prefix) return [];
-  return words.filter(word => word.startsWith(prefix) && word !== prefix);
+  const query = prefix.toLowerCase();
+  const subsequence = word => {
+    let index = 0;
+    for (const character of word.toLowerCase()) {
+      if (character === query[index]) index++;
+    }
+    return index === query.length;
+  };
+  return words.filter(word => word !== prefix && subsequence(word))
+    .sort((left, right) => {
+      const leftPrefix = left.toLowerCase().startsWith(query);
+      const rightPrefix = right.toLowerCase().startsWith(query);
+      return Number(rightPrefix) - Number(leftPrefix)
+        || (usage.get(right) ?? 0) - (usage.get(left) ?? 0) || left.localeCompare(right);
+    });
+}
+
+export function newlineIndent(text, caret) {
+  const lineStart = Math.max(text.lastIndexOf("\n", caret - 1), text.lastIndexOf("\r", caret - 1)) + 1;
+  const currentIndent = /^[ \t]*/.exec(text.slice(lineStart, caret))[0];
+  const analysis = analyzeScheme(text);
+  const inLiteral = analysis.tokens.some(token => {
+    if ((token.type !== "comment" && token.type !== "string") || caret < token.start) return false;
+    if (caret < token.end) return true;
+    if (caret !== token.end || caret !== text.length) return false;
+    const literal = text.slice(token.start, token.end);
+    if (token.type === "comment") {
+      if (!literal.startsWith("#|")) return true;
+      let depth = 0;
+      for (let index = 0; index < literal.length - 1; index++) {
+        const pair = literal.slice(index, index + 2);
+        if (pair === "#|") { depth++; index++; }
+        else if (pair === "|#") { depth--; index++; }
+      }
+      return depth > 0;
+    }
+    if (literal.length < 2 || !literal.endsWith('"')) return true;
+    let slashes = 0;
+    for (let index = literal.length - 2; index > 0 && literal[index] === "\\"; index--) slashes++;
+    return slashes % 2 !== 0;
+  });
+  if (inLiteral) return currentIndent;
+  const opening = analysis.tokens.filter(token => {
+    const character = text[token.start];
+    const match = analysis.brackets.get(token.start);
+    return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
+  }).at(-1);
+  if (!opening) return currentIndent;
+  const openingLineStart = Math.max(text.lastIndexOf("\n", opening.start - 1), text.lastIndexOf("\r", opening.start - 1)) + 1;
+  const openingIndent = /^[ \t]*/.exec(text.slice(openingLineStart, opening.start))[0] + "  ";
+  return openingIndent.length > currentIndent.length ? openingIndent : currentIndent;
 }
 
 export function toggleComments(text, start, end) {

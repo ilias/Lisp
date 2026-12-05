@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { analyzeScheme, bracketAtCaret } from "../Lisp.Web/wwwroot/editor.mjs";
-import { completionMatches, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
+import { completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
 
 test("limits total console lines across entries, prioritizing recent entries", () => {
   const texts = ["old\nentry", "first\r\nsecond\rthird\nfourth", "new\n"];
@@ -41,6 +41,19 @@ test("identifies unmatched and mismatched delimiters without treating them as pa
   for (const match of analysis.brackets.values()) assert.equal(match, null);
 });
 
+test("reports reader problems without evaluating code or expanding ranges", () => {
+  assert.deepEqual(readerDiagnostics('(list #\\) "[x]" [1..999999999999999999999]) ; )').issues, []);
+  const issues = readerDiagnostics('(list "unfinished').issues;
+  assert.deepEqual(issues.map(issue => issue.message), ["Unclosed parenthesis", "Unterminated string"]);
+  assert.deepEqual(readerDiagnostics('#bad [1..x] #\\unknown )').issues.map(issue => issue.message),
+    ["Invalid integer range literal", "Unknown character name: unknown", "Unexpected closing parenthesis"]);
+  assert.equal(readerDiagnostics("#q").issues[0].message, "Unknown reader dispatch: #q");
+  assert.equal(readerDiagnostics("'").issues[0].message, "Reader prefix requires an expression");
+  assert.equal(readerDiagnostics("' ; comment").issues[0].message, "Reader prefix requires an expression");
+  assert.deepEqual(readerDiagnostics("#| ( #|) |# |#").issues.map(issue => issue.message), ["Unknown reader dispatch: #|"]);
+  assert.equal(readerDiagnostics("(".repeat(101)).truncated, true);
+});
+
 test("classifies common syntax while keeping partial input intact", () => {
   const text = '(define n #x2a) ; comment\n(display "unfinished';
   const analysis = analyzeScheme(text);
@@ -71,6 +84,41 @@ test("suggests completions only for a nonempty prefix", () => {
   assert.deepEqual(completionMatches("(", 1), []);
   assert.deepEqual(completionMatches("; def", 5), []);
   assert.deepEqual(completionMatches('"def', 4), []);
+});
+
+test("ranks prefix completions before fuzzy matches", () => {
+  assert.deepEqual(completionMatches("mp", 2, ["multiply", "map", "mp-test", "lamp"]),
+    ["mp-test", "lamp", "map", "multiply"]);
+  assert.deepEqual(completionMatches("mp", 2, ["map", "lamp"], new Map([["map", 2]])), ["map", "lamp"]);
+  assert.deepEqual(completionMatches("#| mp |#", 5, ["map"]), []);
+});
+
+test("computes newline indentation without interpreting strings or comments as code", () => {
+  assert.equal(newlineIndent("(define (f x)", 13), "  ");
+  assert.equal(newlineIndent("(x\n    value", 12), "    ");
+  assert.equal(newlineIndent('  "test (', 9), "  ");
+  assert.equal(newlineIndent("  ; (", 5), "  ");
+  const escapedQuote = '(x "a\\"';
+  const closedString = '(x "a\\\\"';
+  assert.equal(newlineIndent(escapedQuote, escapedQuote.length), "");
+  assert.equal(newlineIndent(closedString, closedString.length), "  ");
+  assert.equal(newlineIndent("(x #| open", 10), "");
+  assert.equal(newlineIndent("(x #| closed |#", 15), "  ");
+});
+
+test("records modified shortcuts and detects legacy cross-platform conflicts", () => {
+  const event = { key: "+", ctrlKey: true, shiftKey: true };
+  assert.equal(shortcutFromEvent(event), "ctrl+shift+%2B");
+  assert.equal(formatShortcut("ctrl+shift+%2B"), "Ctrl + Shift + +");
+  assert.equal(shortcutMatches("ctrl+shift+%2B", event), true);
+  assert.equal(shortcutMatches("mod+shift+%2B", event), true);
+  assert.equal(shortcutsConflict("mod+shift+p", "meta+shift+p"), true);
+  assert.equal(shortcutsConflict("ctrl+shift+p", "meta+shift+p"), false);
+  assert.equal(shortcutFromEvent({ key: "a" }), null);
+  assert.equal(shortcutFromEvent({ key: "F8" }), "f8");
+  assert.equal(shortcutFromEvent({ key: "ArrowUp", shiftKey: true }), "shift+arrowup");
+  assert.equal(validShortcut("shift+arrowup"), true);
+  assert.equal(validShortcut("ctrl+%"), false);
 });
 
 test("parses bounded list results and identifies rectangular tables", () => {

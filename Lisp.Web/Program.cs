@@ -8,6 +8,7 @@ using Lisp;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<LispSessionStore>();
+builder.Services.AddSingleton<LibraryCatalog>();
 
 var app = builder.Build();
 
@@ -96,6 +97,9 @@ app.MapPost("/api/symbols", (ResetRequest request, LispSessionStore store) =>
         : Results.Ok(new { symbols });
 }).WithName("GetSymbols").WithSummary("List bindings in an idle session");
 
+app.MapGet("/api/library", (LibraryCatalog catalog) => Results.Ok(new { entries = catalog.Entries }))
+    .WithName("GetLibrary").WithSummary("List the web profile's startup procedures, primitives, and macros");
+
 app.Run();
 
 /// <summary>Request payload for evaluating a Scheme expression in a browser session.</summary>
@@ -112,6 +116,12 @@ internal sealed record RunMetrics(double ElapsedMs, long ProcessAllocatedBytes);
 internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
 internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
 internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut, string? OperationId = null);
+
+/// <summary>Immutable documentation from a fresh web-profile interpreter, independent of user sessions.</summary>
+internal sealed class LibraryCatalog
+{
+    public LibraryEntry[] Entries { get; } = new LispSession().GetLibraryEntries();
+}
 
 /// <summary>One isolated Scheme runtime bound to a browser session, evaluated one request at a time.</summary>
 internal sealed class LispSession
@@ -377,6 +387,16 @@ internal sealed class LispSession
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .Take(4096)
                 .ToArray();
+        }
+    }
+
+    internal LibraryEntry[] GetLibraryEntries()
+    {
+        lock (_gate)
+        {
+        if (_execution != null)
+            throw new InvalidOperationException("Cannot inspect a session during evaluation.");
+        return _host.GetLibraryEntries();
         }
     }
 }

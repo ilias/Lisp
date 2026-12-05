@@ -1,5 +1,7 @@
 using System.Xml;
 using System.Collections.Frozen;
+using System.Net.Http;
+using System.Text.Json;
 
 namespace Lisp;
 
@@ -102,6 +104,10 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["%values"] = Values_Prim,
         ["call-with-values"] = CallWithValues_Prim,
         ["%call-with-values"] = CallWithValues_Prim,
+        ["http-get"] = HttpGet_Prim,
+        ["http-post"] = HttpPost_Prim,
+        ["http-get-json"] = HttpGetJson_Prim,
+        ["http-post-json"] = HttpPostJson_Prim,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static readonly IReadOnlyDictionary<string, Primitive> list = _allPrimitives;
@@ -447,6 +453,12 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["import"]                = "(import name [sym ...]) → Import all (or selected) bindings from a module.",
         ["env-set!"]              = "(env-set! sym val env) → Set a variable by name in an explicit environment object.",
         ["env-ref"]               = "(env-ref sym env) → Look up a variable by name in an explicit environment object.",
+
+        // HTTP client
+        ["http-get"]              = "(http-get url) → Fetch the contents of a URL as a string.",
+        ["http-post"]             = "(http-post url body [content-type]) → POST data to a URL and return the response.",
+        ["http-get-json"]         = "(http-get-json url) → Fetch JSON from a URL and parse it into Scheme data.",
+        ["http-post-json"]        = "(http-post-json url data) → POST JSON data to a URL and parse the response.",
     };
 
     public static object Doc_Prim(Pair? args)
@@ -1556,5 +1568,127 @@ public class Prim(Primitive prim, Pair? args) : Expression
         
         var sym = Symbol.Create(symName);
         return env.table.TryGetValue(sym, out var val) ? val : throw new LispException($"env-ref: unbound variable {sym}");
+    }
+
+    // HTTP Client Primitives
+    private static readonly HttpClient _httpClient = new();
+
+    public static object HttpGet_Prim(Pair? args)
+    {
+        var url = args?.car?.ToString() ?? throw new LispException("http-get: missing URL");
+        
+        try
+        {
+            var response = _httpClient.GetAsync(url).Result;
+            response.EnsureSuccessStatusCode();
+            var content = response.Content.ReadAsStringAsync().Result;
+            return content;
+        }
+        catch (Exception ex)
+        {
+            throw new LispException($"http-get: {ex.Message}");
+        }
+    }
+
+    public static object HttpPost_Prim(Pair? args)
+    {
+        var url = args?.car?.ToString() ?? throw new LispException("http-post: missing URL");
+        var body = args?.CdrPair?.car?.ToString() ?? throw new LispException("http-post: missing body");
+        var contentType = args?.CdrPair?.CdrPair?.car?.ToString() ?? "application/octet-stream";
+        
+        try
+        {
+            var content = new StringContent(body, System.Text.Encoding.UTF8, contentType);
+            var response = _httpClient.PostAsync(url, content).Result;
+            response.EnsureSuccessStatusCode();
+            var result = response.Content.ReadAsStringAsync().Result;
+            return result;
+        }
+        catch (Exception ex)
+        {
+            throw new LispException($"http-post: {ex.Message}");
+        }
+    }
+
+    public static object HttpGetJson_Prim(Pair? args)
+    {
+        var url = args?.car?.ToString() ?? throw new LispException("http-get-json: missing URL");
+        
+        try
+        {
+            var json = HttpGet_Prim(args);
+            var doc = JsonDocument.Parse(json.ToString() ?? "{}");
+            return JsonElementToScheme(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            throw new LispException($"http-get-json: {ex.Message}");
+        }
+    }
+
+    public static object HttpPostJson_Prim(Pair? args)
+    {
+        var url = args?.car?.ToString() ?? throw new LispException("http-post-json: missing URL");
+        var data = args?.CdrPair?.car ?? throw new LispException("http-post-json: missing data");
+        
+        try
+        {
+            var json = Util.Dump(data);
+            var postArgs = new Pair(url, new Pair(json, new Pair("application/json", null)));
+            var result = HttpPost_Prim(postArgs).ToString();
+            var doc = JsonDocument.Parse(result ?? "{}");
+            return JsonElementToScheme(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            throw new LispException($"http-post-json: {ex.Message}");
+        }
+    }
+
+    private static object JsonElementToScheme(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.Object => PairFromJsonObject(element),
+            JsonValueKind.Array => PairFromJsonArray(element),
+            JsonValueKind.String => element.GetString() ?? "",
+            JsonValueKind.Number => element.TryGetInt64(out var i) ? (object)i : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null!,
+            _ => ""
+        };
+    }
+
+    private static object PairFromJsonObject(JsonElement obj)
+    {
+        Pair? result = null;
+        foreach (var prop in obj.EnumerateObject())
+        {
+            var key = Symbol.Create(prop.Name);
+            var value = JsonElementToScheme(prop.Value);
+            // Create (key . value) pair
+            result = new Pair(new Pair(key), result);
+            (result.car as Pair)!.cdr = value;  // Set cdr directly to value
+        }
+        return result ?? Pair.Empty;
+    }
+
+    private static object PairFromJsonArray(JsonElement arr)
+    {
+        Pair? result = null;
+        foreach (var elem in arr.EnumerateArray())
+        {
+            result = new Pair(JsonElementToScheme(elem), result);
+        }
+        
+        // Reverse to maintain order
+        Pair? reversed = null;
+        while (result != null && !Pair.IsNull(result))
+        {
+            reversed = new Pair(result.car, reversed);
+            result = result.CdrPair;
+        }
+        return reversed ?? Pair.Empty;
     }
 }

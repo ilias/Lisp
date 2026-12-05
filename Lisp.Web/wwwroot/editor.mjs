@@ -85,3 +85,104 @@ export function bracketAtCaret(analysis, position, hasSelection = false) {
     : analysis.brackets.has(position - 1) ? position - 1 : null;
   return current === null ? null : { position: current, match: analysis.brackets.get(current) };
 }
+
+// Inspect reader syntax without constructing values or expanding range literals.
+export function readerDiagnostics(text) {
+  const issues = [];
+  const stack = [];
+  const limit = 100;
+  let truncated = false;
+  const add = (start, end, message) => {
+    if (issues.length < limit) issues.push({ start, end: Math.max(start + 1, end), message });
+    else truncated = true;
+  };
+  const isStop = character => character === undefined || /[\s()[\]#,'"]/.test(character);
+  let index = 0;
+  while (index < text.length) {
+    const start = index;
+    const char = text[index++];
+    if (/\s/.test(char)) continue;
+    if (char === ";") {
+      while (index < text.length && !/[\r\n]/.test(text[index])) index++;
+    } else if (char === '"') {
+      let closed = false;
+      while (index < text.length) {
+        if (text[index] === "\\") index = Math.min(index + 2, text.length);
+        else if (text[index++] === '"') { closed = true; break; }
+      }
+      if (!closed) add(start, index, "Unterminated string");
+    } else if (char === "[") {
+      while (index < text.length && text[index] !== "]") index++;
+      if (text[index] !== "]") {
+        add(start, index, "Unclosed range literal");
+      } else {
+        index++;
+        if (!/^\[\s*-?\d(?:_?\d)*\s*\.\.\s*-?\d(?:_?\d)*\s*\]$/.test(text.slice(start, index)))
+          add(start, index, "Invalid integer range literal");
+      }
+    } else if (char === "(") {
+      stack.push(start);
+    } else if (char === ")") {
+      if (stack.length) stack.pop();
+      else add(start, index, "Unexpected closing parenthesis");
+    } else if (char === "]") {
+      add(start, index, "Unexpected closing bracket");
+    } else if (char === "#") {
+      const dispatch = text[index++];
+      if (dispatch === undefined) {
+        add(start, index, "Incomplete reader dispatch");
+      } else if (dispatch === "\\") {
+        if (index >= text.length) add(start, index, "Incomplete character literal");
+        else if (/[a-z]/i.test(text[index])) {
+          while (index < text.length && /[a-z]/i.test(text[index])) index++;
+          const name = text.slice(start + 2, index).toLowerCase();
+          if (name.length > 1 && !["newline", "space", "tab", "nul", "null", "return", "escape",
+            "altmode", "delete", "rubout", "backspace", "alarm"].includes(name))
+            add(start, index, `Unknown character name: ${name}`);
+        } else index++;
+      } else if (dispatch === "(") {
+        stack.push(index - 1);
+      } else if (/[tf]/i.test(dispatch)) {
+        if (!isStop(text[index])) {
+          while (!isStop(text[index])) index++;
+          add(start, index, "Invalid boolean literal; expected #t or #f");
+        }
+      } else if (/[bodx]/i.test(dispatch)) {
+        // Numeric details are left to the reader; consume the token without allocating a value.
+        while (!isStop(text[index])) index++;
+      } else {
+        add(start, index, `Unknown reader dispatch: #${dispatch}`);
+        if (dispatch === "|") {
+          let depth = 1;
+          while (index < text.length && depth) {
+            if (text.startsWith("#|", index)) { depth++; index += 2; }
+            else if (text.startsWith("|#", index)) { depth--; index += 2; }
+            else index++;
+          }
+        }
+      }
+    } else if (char === "\\") {
+      const dot = text.indexOf(".", index);
+      if (dot < 0) { add(start, text.length, "Incomplete lambda shorthand"); break; }
+      if (text.slice(index, dot).split(",").some(name => !name.trim()))
+        add(start, dot + 1, "Invalid lambda shorthand parameter list");
+      index = dot + 1;
+    } else if (char === "'" || char === "`" || char === ",") {
+      if (char === "," && text[index] === "@") index++;
+      let next = index;
+      while (next < text.length) {
+        if (/\s/.test(text[next])) next++;
+        else if (text[next] === ";") {
+          while (next < text.length && !/[\r\n]/.test(text[next])) next++;
+        } else break;
+      }
+      if (next >= text.length || text[next] === ")" || text[next] === "]")
+        add(start, index, "Reader prefix requires an expression");
+    } else {
+      while (!isStop(text[index])) index++;
+    }
+  }
+  for (const start of stack) add(start, start + 1, "Unclosed parenthesis");
+  issues.sort((left, right) => left.start - right.start);
+  return { issues, truncated };
+}

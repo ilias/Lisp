@@ -107,6 +107,25 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebLibraryCatalogDescribesStartupBindingsWithoutChangingSession()
+    {
+        var session = new LispSession();
+        var entries = session.GetLibraryEntries();
+
+        Assert.Contains(entries, entry => entry.Name == "string-append" && entry.Category == "Procedures"
+            && entry.Documentation.Contains("string-append") && entry.Documentation.Contains("Example:"));
+        Assert.Contains(entries, entry => entry.Name == "define" && entry.Category == "Macros"
+            && entry.Documentation.Contains("define"));
+        Assert.Contains(entries, entry => entry.Name == "number?" && entry.Category == "Primitives"
+            && entry.Documentation.Contains("(number? x)"));
+        Assert.DoesNotContain(entries, entry => entry.Name == "http-get");
+        Assert.Null((await session.EvalAsync("(define (user-only x) x)", false, CancellationToken.None)).Error);
+        Assert.DoesNotContain(entries, entry => entry.Name == "user-only");
+        var history = await session.EvalAsync(":history", false, CancellationToken.None);
+        Assert.DoesNotContain(":doc", history.Output);
+    }
+
+    [Fact]
     public async Task StoppingAWebSessionCancelsAnActiveEvaluation()
     {
         var session = new LispSession();
