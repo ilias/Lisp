@@ -64,6 +64,10 @@
   #debugger-location, #debugger-countdown { color: var(--muted); font-size: .78rem; }
   .debugger-actions, .debugger-inspector { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .debugger-inspector { align-items: stretch; border-top: 1px solid var(--line); padding-top: .75rem; }
+  .debugger-tools { display: flex; flex: 1 1 100%; gap: .75rem; flex-wrap: wrap; }
+  .debugger-tools form { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  .debugger-tools label { color: var(--muted); font-size: .78rem; }
+  .debugger-tools input { width: min(22rem, 55vw); }
   #debugger-details { flex: 1 1 100%; max-height: 14rem; overflow: auto; margin: 0; padding: .75rem; border-radius: .4rem; background: var(--surface); color: var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font: .8rem/1.5 "Cascadia Code", Consolas, monospace; }
   .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; padding: .45rem .65rem; border-bottom: 1px solid var(--line); }
   .panel-title { display: flex; align-items: center; gap: .65rem; }
@@ -330,6 +334,19 @@
           <div role="group" aria-label="Inspect paused evaluation">
             <button class="button" id="debug-locals" type="button">Locals</button>
             <button class="button" id="debug-backtrace" type="button">Backtrace</button>
+          </div>
+          <div class="debugger-tools">
+            <form id="debugger-watch-form">
+              <label for="debugger-watch-names">Watch local names</label>
+              <input id="debugger-watch-names" type="text" placeholder="x, total" autocomplete="off">
+              <button class="button" type="submit">Watch</button>
+            </form>
+            <form id="debugger-breakpoint-form">
+              <label for="debugger-breakpoint-spec">Breakpoint</label>
+              <input id="debugger-breakpoint-spec" type="text" placeholder="name [if (> x 100)]" autocomplete="off">
+              <button class="button" type="submit">Add / update</button>
+              <button class="button" id="debugger-breakpoint-list" type="button">List</button>
+            </form>
           </div>
           <pre id="debugger-details" aria-live="polite">Choose Locals or Backtrace to inspect this pause.</pre>
         </div>
@@ -665,6 +682,8 @@
     const debuggerLocation = document.getElementById("debugger-location");
     const debuggerCountdown = document.getElementById("debugger-countdown");
     const debuggerDetails = document.getElementById("debugger-details");
+    const debuggerWatchNames = document.getElementById("debugger-watch-names");
+    const debuggerBreakpointSpec = document.getElementById("debugger-breakpoint-spec");
     let pause = null;
     let pauseTimer = null;
     let debuggerCountdownTimer = null;
@@ -699,16 +718,22 @@ Enter Scheme expressions or REPL commands in the editor.
 - \`:stats\` / \`:profile\` — Show runtime statistics or profile an expression
 - \`:history [N|/pattern/]\` — Show session history
 - \`:load\` — Choose and evaluate a local file
-- \`:break [NAME|clear]\` — Manage breakpoints
+- \`:break [NAME [IF CONDITION]|-NAME|clear]\` — Manage breakpoints
 - \`:continue\` / \`:step\` / \`:next\` / \`:finish\` / \`:stop\` — Control a paused evaluation
-- \`:backtrace\` / \`:locals\` — Inspect a paused evaluation
+- \`:backtrace\` / \`:locals\` / \`:watch NAME\` — Inspect a paused evaluation
 - \`:quit\` / \`:exit\` — Reset the web session
 
 ## Debugging
 
-Enable debugging with \`(debug #t)\`, then set a breakpoint with \`:break NAME\`.
+Enable debugging with \`(debug #t)\`, then set a breakpoint with \`:break NAME\`
+or a safe condition such as \`:break NAME (> x 100)\`. Conditions support
+numeric comparisons and \`and\`, \`or\`, and \`not\`, but do not evaluate arbitrary
+Scheme forms. Use \`:break -NAME\` to remove one breakpoint or \`:break clear\`
+to remove them all.
 Step into with \`:step\`, over the current call with \`:next\`, or out of the
 current procedure with \`:finish\`.
+The paused debugger's **Watch local names** field reads captured values without
+evaluating expressions and refreshes on each new pause.
 Paused evaluations are cancelled after five minutes. Use the debugger controls or
 reset the session to stop a paused evaluation.
 
@@ -1446,6 +1471,9 @@ displayed text, including a truncation notice when applicable.`;
     function updateDebuggerControls() {
       for (const button of debuggerPanel.querySelectorAll("button")) {
         button.disabled = busy || !pause;
+      }
+      for (const input of debuggerPanel.querySelectorAll("input")) {
+        input.disabled = busy || !pause;
       }
       loadFileButton.disabled = busy || Boolean(pause);
       openFileButton.disabled = busy || Boolean(pause);
@@ -2237,13 +2265,13 @@ displayed text, including a truncation notice when applicable.`;
       }
     }
 
-    async function inspectPause(action) {
+    async function inspectPause(action, argument = "") {
       if (!pause || busy) return;
       const operationId = pause.operationId;
       setBusy(true, `Reading ${action}…`);
       let failed = false;
       try {
-        const inspection = await post("/api/debug", { sessionId, operationId, action });
+        const inspection = await post("/api/debug", { sessionId, operationId, action, argument });
         if (pause?.operationId !== operationId) return;
         if (inspection.error) throw new Error(inspection.error);
         debuggerDetails.textContent = inspection.output || "(none available)";
@@ -2277,7 +2305,7 @@ displayed text, including a truncation notice when applicable.`;
         let data;
         const command = expr.split(/\s+/, 1)[0].toLowerCase();
         if (pause) {
-          if (command === ":backtrace" || command === ":locals" || command === ":break") {
+          if (command === ":backtrace" || command === ":locals" || command === ":break" || command === ":watch") {
             const inspection = await post("/api/debug", { sessionId, operationId: pause.operationId, action: command.slice(1), argument: expr.slice(command.length).trim() });
             if (inspection.error) throw new Error(inspection.error);
             append("output", "Debug", inspection.output);
@@ -2362,6 +2390,8 @@ displayed text, including a truncation notice when applicable.`;
         append("output", "Time", `${(performance.now() - requestStart).toFixed(1)} ms request time (includes network)`);
         endConsoleRun();
         setBusy(false);
+        if (outcome?.pause && debuggerWatchNames.value.trim())
+          void inspectPause("watch", debuggerWatchNames.value);
         if (failed) setStatus("Evaluation failed", "error");
         else if (pause) setStatus("Debugger paused");
         else if (stopped) setStatus("Evaluation stopped");
@@ -2404,6 +2434,15 @@ displayed text, including a truncation notice when applicable.`;
     document.getElementById("debug-stop").addEventListener("click", () => submitExpression(":stop"));
     document.getElementById("debug-locals").addEventListener("click", () => inspectPause("locals"));
     document.getElementById("debug-backtrace").addEventListener("click", () => inspectPause("backtrace"));
+    document.getElementById("debugger-watch-form").addEventListener("submit", event => {
+      event.preventDefault();
+      inspectPause("watch", debuggerWatchNames.value);
+    });
+    document.getElementById("debugger-breakpoint-form").addEventListener("submit", event => {
+      event.preventDefault();
+      submitExpression(`:break ${debuggerBreakpointSpec.value.trim()}`);
+    });
+    document.getElementById("debugger-breakpoint-list").addEventListener("click", () => submitExpression(":break"));
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();

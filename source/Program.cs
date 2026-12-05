@@ -163,11 +163,11 @@ public sealed class Program
     {
         var key = breakpoint?.ToString();
         if (!string.IsNullOrWhiteSpace(key))
-            RuntimeContext.Breakpoints.Add(key);
+            RuntimeContext.AddBreakpoint(key);
     }
 
     public static void ClearBreakpoints()
-        => RuntimeContext.Breakpoints.Clear();
+        => RuntimeContext.ClearBreakpoints();
 
     public static void ResetTotals()
         => RuntimeStats.ResetTotals();

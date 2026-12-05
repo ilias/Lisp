@@ -306,7 +306,7 @@ internal sealed class LispSession
             "stop" => DebuggerResumeAction.Stop,
             _ => (DebuggerResumeAction?)null
         };
-        if (resume == null && normalized is not ("locals" or "backtrace" or "break"))
+        if (resume == null && normalized is not ("locals" or "backtrace" or "break" or "watch"))
             return new SessionResult(Error: "Unknown debugger action.");
         Execution execution;
         lock (_gate)
@@ -323,8 +323,36 @@ internal sealed class LispSession
             if (normalized == "break")
             {
                 using var output = new StringWriter();
-                _host.ConfigureBreakpoints(argument?.Trim() ?? "", output);
-                return new SessionResult(Output: output.ToString());
+                try
+                {
+                    _host.ConfigureBreakpoints(argument?.Trim() ?? "", output);
+                    return new SessionResult(Output: output.ToString());
+                }
+                catch (LispException ex)
+                {
+                    return new SessionResult(Error: ex.Message);
+                }
+            }
+            if (normalized == "watch")
+            {
+                var names = (argument ?? "").Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                if (names.Length == 0)
+                    return new SessionResult(Error: "Enter one or more local variable names to watch.");
+                if (names.Length > 32)
+                    return new SessionResult(Error: "A maximum of 32 variable names can be watched at once.");
+                var locals = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var local in execution.Details!.Locals)
+                {
+                    var separator = local.IndexOf(" = ", StringComparison.Ordinal);
+                    if (separator > 0)
+                        locals.TryAdd(local[..separator], local[(separator + 3)..]);
+                }
+                var output = names.Select(name => locals.TryGetValue(name, out var value)
+                    ? $"{name} = {value}"
+                    : $"{name} = <not in current frame>");
+                return new SessionResult(Output: string.Join('\n', output));
             }
             if (normalized is "locals" or "backtrace")
             {

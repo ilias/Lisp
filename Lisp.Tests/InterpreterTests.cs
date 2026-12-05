@@ -125,6 +125,59 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebDebuggerConditionalBreakpointOnlyPausesWhenConditionMatches()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define conditional-count 0) (define (conditional-target x) (begin (set! conditional-count (+ conditional-count 1)) x))")).Error);
+        Assert.Null((await Run(":break conditional-target (> x 10)")).Error);
+        Assert.Contains("if (> x 10)", (await Run(":break")).Output);
+        Assert.Null((await Run("(debug #t)")).Error);
+
+        var result = await Run("(conditional-target 5)");
+        Assert.Null(result.Error);
+        Assert.Null(result.Pause);
+        Assert.Equal("5", result.Result);
+        Assert.Equal("1", (await Run("conditional-count")).Result);
+
+        result = await Run("(conditional-target 12)");
+        Assert.NotNull(result.Pause);
+        Assert.Contains("x = 12", string.Join('\n', result.Pause.Locals));
+        result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.Equal("12", result.Result);
+        Assert.Equal("2", (await Run("conditional-count")).Result);
+    }
+
+    [Fact]
+    public async Task WebDebuggerWatchesOnlyCapturedLocalsWithoutEvaluatingExpressions()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define watch-side-effect 0) (define (watch-target x) x)")).Error);
+        Assert.Null((await Run(":break watch-target (> x 0)")).Error);
+        Assert.Null((await Run("(debug #t)")).Error);
+
+        var result = await Run("(watch-target 7)");
+        Assert.NotNull(result.Pause);
+        var watches = await session.ResumeAsync(result.Pause.OperationId, "watch", CancellationToken.None, "x missing (set! watch-side-effect 1)");
+        Assert.Contains("x = 7", watches.Output);
+        Assert.Contains("missing = <not in current frame>", watches.Output);
+        result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.Equal("0", (await Run("watch-side-effect")).Result);
+    }
+
+    [Fact]
+    public async Task WebDebuggerRejectsSideEffectingBreakpointConditions()
+    {
+        var session = new LispSession();
+        var result = await session.EvalAsync(":break target (set! value 1)", false, CancellationToken.None);
+
+        Assert.Contains("Unsupported breakpoint condition", result.Error);
+    }
+
+    [Fact]
     public async Task WebSessionRejectsServerFilePathsAndCanLoadFileContent()
     {
         var session = new LispSession();

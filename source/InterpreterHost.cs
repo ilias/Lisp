@@ -670,18 +670,30 @@ public sealed class InterpreterHost
             if (Program.Context.Breakpoints.Count == 0)
                 output.WriteLine("(no breakpoints)");
             else
-                foreach (var breakpoint in Program.Context.Breakpoints)
+                foreach (var breakpoint in Program.Context.GetBreakpointDescriptions())
                     output.WriteLine($"  {breakpoint}");
         }
         else if (argument.Equals("clear", StringComparison.OrdinalIgnoreCase))
         {
-            Program.Context.Breakpoints.Clear();
+            Program.Context.ClearBreakpoints();
             output.WriteLine("breakpoints cleared");
+        }
+        else if (argument.Length > 0 && argument[0] == '-')
+        {
+            var name = argument[1..].Trim();
+            output.WriteLine(Program.Context.RemoveBreakpoint(name)
+                ? $"breakpoint removed: {name}"
+                : $"breakpoint not found: {name}");
         }
         else
         {
-            Program.Context.Breakpoints.Add(argument);
-            output.WriteLine($"breakpoint added: {argument}");
+            var separator = argument.IndexOfAny([' ', '\t', '\r', '\n']);
+            var name = separator < 0 ? argument : argument[..separator];
+            var condition = separator < 0 ? null : argument[(separator + 1)..].Trim();
+            if (condition?.StartsWith("if ", StringComparison.OrdinalIgnoreCase) == true)
+                condition = condition[3..].Trim();
+            Program.Context.AddBreakpoint(name, condition);
+            output.WriteLine($"breakpoint added: {name}{(condition is null ? "" : $" if {condition}")}");
         }
     }
 

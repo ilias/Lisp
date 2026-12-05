@@ -6,6 +6,8 @@ public enum DebuggerStepMode { Into, Over, Out }
 
 public sealed class InterpreterContext
 {
+    private sealed record BreakpointCondition(string Source, Func<Env, bool> Evaluate);
+
     private sealed class ImportTargetScope(Env? previous) : IDisposable
     {
         public void Dispose() => _importTargetEnv = previous;
@@ -136,6 +138,7 @@ public sealed class InterpreterContext
     public int TraceCompactCount { get; set; }
     public bool EndProgram { get; set; } = false;
     public HashSet<string> Breakpoints { get; } = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, BreakpointCondition> _breakpointConditions = new(StringComparer.OrdinalIgnoreCase);
     public List<DebugFrameSnapshot> DebugBacktrace { get; } = [];
     public string? DebugCurrentProcedure { get; private set; }
     public string? DebugCurrentExpressionText { get; private set; }
@@ -213,6 +216,39 @@ public sealed class InterpreterContext
         else
             ConsoleOutput.WriteTrace($"[debug] {label}");
     }
+
+    public void AddBreakpoint(string name, string? condition = null)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new LispException("A breakpoint name is required.");
+        var compiledCondition = string.IsNullOrWhiteSpace(condition)
+            ? null
+            : new BreakpointCondition(condition, BreakpointConditionEvaluator.Compile(condition));
+        Breakpoints.Add(name);
+        if (compiledCondition == null)
+            _breakpointConditions.Remove(name);
+        else
+            _breakpointConditions[name] = compiledCondition;
+    }
+
+    public bool RemoveBreakpoint(string name)
+    {
+        _breakpointConditions.Remove(name);
+        return Breakpoints.Remove(name);
+    }
+
+    public void ClearBreakpoints()
+    {
+        Breakpoints.Clear();
+        _breakpointConditions.Clear();
+    }
+
+    public string[] GetBreakpointDescriptions() =>
+        Breakpoints.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .Select(name => _breakpointConditions.TryGetValue(name, out var condition)
+                ? $"{name} if {condition.Source}"
+                : name)
+            .ToArray();
 
     public void ResetDebugFrameStack()
     {
@@ -292,6 +328,8 @@ public sealed class InterpreterContext
 
         if (!DebuggerInteractive)
             return;
+        if (!DebugEnabled)
+            return;
 
         string label = expr switch
         {
@@ -305,10 +343,19 @@ public sealed class InterpreterContext
             App { Rator: Var operatorVariable } => operatorVariable.GetName(),
             _ => null,
         };
-        bool matchesProcedure = Breakpoints.Any(bp => string.Equals(procedureName, bp, StringComparison.OrdinalIgnoreCase));
-        bool shouldPauseByBreakpoint = matchesProcedure || Breakpoints.Any(bp =>
-            string.Equals(label, bp, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(calledProcedure, bp, StringComparison.OrdinalIgnoreCase));
+        bool shouldPauseByBreakpoint = Breakpoints.Any(bp =>
+        {
+            bool matchesProcedure = string.Equals(procedureName, bp, StringComparison.OrdinalIgnoreCase);
+            bool matchesCall = string.Equals(calledProcedure, bp, StringComparison.OrdinalIgnoreCase);
+            bool hasCondition = _breakpointConditions.ContainsKey(bp);
+            if (!matchesProcedure && matchesCall && hasCondition && IsVmProcedure(env, bp))
+                return false;
+
+            bool matches = matchesProcedure || matchesCall
+                || string.Equals(label, bp, StringComparison.OrdinalIgnoreCase);
+            return matches && (!_breakpointConditions.TryGetValue(bp, out var breakpointCondition)
+                || breakpointCondition.Evaluate(env ?? throw new LispException("Breakpoint condition has no active environment.")));
+        });
         _debuggerCurrentMatchesBreakpoint = shouldPauseByBreakpoint;
         _debuggerCurrentExpressionText = expr.ToString();
 
@@ -365,6 +412,7 @@ public sealed class InterpreterContext
                     ClearDebuggerStep();
                     break;
             }
+
             if (_debuggerCurrentMatchesBreakpoint && !_suppressBreakpoint)
             {
                 _suppressBreakpoint = true;
@@ -382,6 +430,20 @@ public sealed class InterpreterContext
         finally
         {
             DebugPaused = false;
+        }
+    }
+
+    private static bool IsVmProcedure(Env? env, string name)
+    {
+        if (env == null)
+            return false;
+        try
+        {
+            return env.Apply(Symbol.Create(name)) is VmClosure;
+        }
+        catch (LispException)
+        {
+            return false;
         }
     }
 

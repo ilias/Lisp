@@ -36,7 +36,16 @@ During a debugger pause, these commands are also available:
 :finish     ; step out of the current procedure
 :backtrace
 :locals
+:break [NAME [IF CONDITION]]
 ```
+
+Breakpoint conditions are restricted to variable references, numeric
+comparisons (`=`, `<`, `<=`, `>`, `>=`), and boolean operators (`and`, `or`,
+`not`); arbitrary Scheme code is not evaluated. Use `:break -NAME` to remove a
+breakpoint or `:break clear` to remove all breakpoints. A condition on a VM
+procedure is checked at procedure entry, after its parameters are bound. In the web debugger,
+**Watch local names** reads values captured in the current frame without
+evaluating expressions, and refreshes them at each subsequent pause.
 
 When execution is paused, the runtime retains the current frame environment for inspection. From Scheme, you can use:
 

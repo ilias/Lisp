@@ -197,10 +197,15 @@ downloads the last-focused buffer as a Scheme file. `:quit`
 and `:exit` start a fresh web session.
 
 For interactive debugging, evaluate `(debug #t)` and set a breakpoint with
-`:break NAME`. At a pause, use **Continue**, **Step into**, **Step over**,
-**Step out**, **Stop**, **Locals**, and **Backtrace**, or the equivalent REPL
-commands `:continue`, `:step`, `:next`, and `:finish`. Step over runs through
-nested procedure calls; step out continues until the current procedure returns.
+`:break NAME` or a safe condition such as `:break NAME (> x 100)`. Conditions
+support numeric comparisons and `and`, `or`, and `not`; they cannot execute
+arbitrary Scheme code. At a pause, use **Continue**, **Step into**, **Step
+over**, **Step out**, **Stop**, **Locals**, **Backtrace**, and **Watch local
+names**, or the equivalent REPL commands `:continue`, `:step`, `:next`, and
+`:finish`. Watches display captured local values without evaluating Scheme
+expressions. Conditional breakpoints on VM procedures pause at procedure entry,
+so parameter names in the condition are in scope. Step over runs through nested
+procedure calls; step out continues until the current procedure returns.
 The pause countdown shows when it will be cancelled; resetting the session also
 cancels it. The examples include recursion, list filtering, macros, and a
 .NET interop sample; interop runs on the server, so only evaluate code you trust.
