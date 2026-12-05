@@ -197,9 +197,11 @@ downloads the last-focused buffer as a Scheme file. `:quit`
 and `:exit` start a fresh web session.
 
 For interactive debugging, evaluate `(debug #t)` and set a breakpoint with
-`:break NAME`. At a pause, use the on-screen **Continue**, **Step**, **Stop**,
-**Locals**, and **Backtrace** controls, or the equivalent REPL commands. The
-pause countdown shows when it will be cancelled; resetting the session also
+`:break NAME`. At a pause, use **Continue**, **Step into**, **Step over**,
+**Step out**, **Stop**, **Locals**, and **Backtrace**, or the equivalent REPL
+commands `:continue`, `:step`, `:next`, and `:finish`. Step over runs through
+nested procedure calls; step out continues until the current procedure returns.
+The pause countdown shows when it will be cancelled; resetting the session also
 cancels it. The examples include recursion, list filtering, macros, and a
 .NET interop sample; interop runs on the server, so only evaluate code you trust.
 

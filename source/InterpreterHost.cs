@@ -305,8 +305,9 @@ public sealed class InterpreterHost
         ConsoleOutput.Writer.WriteLine("  :disasm NAME [MODE]   Disassemble a procedure binding (mode: auto|full|compact)");
         ConsoleOutput.Writer.WriteLine("  :break [NAME]         Add a breakpoint, list breakpoints, or clear them with :break clear");
         ConsoleOutput.Writer.WriteLine("  :continue             Resume after a debugger pause");
-        ConsoleOutput.Writer.WriteLine("  :step                 Pause on the next evaluated expression");
-        ConsoleOutput.Writer.WriteLine("  :next                 Alias for :step");
+        ConsoleOutput.Writer.WriteLine("  :step                 Step into the next evaluated expression");
+        ConsoleOutput.Writer.WriteLine("  :next                 Step over the current expression");
+        ConsoleOutput.Writer.WriteLine("  :finish               Step out of the current procedure");
         ConsoleOutput.Writer.WriteLine("  :backtrace            Show the current debugger backtrace");
         ConsoleOutput.Writer.WriteLine("  :locals               Show the current frame locals");
         ConsoleOutput.Writer.WriteLine("  :history [N]          Show recent REPL submissions (default 20)");
@@ -532,15 +533,27 @@ public sealed class InterpreterHost
 
             case "continue":
                 Program.Context.DebugPaused = false;
-                Program.Context.DebugSingleStep = false;
+                Program.Context.ClearDebuggerStep();
                 ConsoleOutput.Writer.WriteLine("resuming");
                 return true;
 
             case "step":
-            case "next":
-                Program.Context.DebugSingleStep = true;
+                Program.Context.ArmDebuggerStep(DebuggerStepMode.Into);
                 Program.Context.DebugPaused = false;
                 ConsoleOutput.Writer.WriteLine("single-step enabled");
+                return true;
+
+            case "next":
+                Program.Context.ArmDebuggerStep(DebuggerStepMode.Over);
+                Program.Context.DebugPaused = false;
+                ConsoleOutput.Writer.WriteLine("step-over enabled");
+                return true;
+
+            case "finish":
+            case "out":
+                Program.Context.ArmDebuggerStep(DebuggerStepMode.Out);
+                Program.Context.DebugPaused = false;
+                ConsoleOutput.Writer.WriteLine("step-out enabled");
                 return true;
 
             case "backtrace":
@@ -694,7 +707,7 @@ public sealed class InterpreterHost
             if (line == null)
             {
                 context.DebugPaused = false;
-                context.DebugSingleStep = false;
+                context.ClearDebuggerStep();
                 return false;
             }
 
@@ -702,12 +715,39 @@ public sealed class InterpreterHost
             if (trimmed.Length == 0)
             {
                 context.DebugPaused = false;
-                context.DebugSingleStep = false;
+                context.ClearDebuggerStep();
                 return true;
             }
 
             if (trimmed.StartsWith(':'))
             {
+                var command = trimmed.Split([' ', '\t'], 2)[0].ToLowerInvariant();
+                switch (command)
+                {
+                    case ":continue":
+                        context.ClearDebuggerStep();
+                        context.DebugPaused = false;
+                        return true;
+                    case ":step":
+                        context.ArmDebuggerStep(DebuggerStepMode.Into);
+                        context.DebugPaused = false;
+                        return true;
+                    case ":next":
+                        context.ArmDebuggerStep(DebuggerStepMode.Over);
+                        context.DebugPaused = false;
+                        return true;
+                    case ":finish":
+                    case ":out":
+                        context.ArmDebuggerStep(DebuggerStepMode.Out);
+                        context.DebugPaused = false;
+                        return true;
+                    case ":stop":
+                    case ":quit":
+                    case ":exit":
+                        context.ClearDebuggerStep();
+                        context.DebugPaused = false;
+                        return false;
+                }
                 if (TryHandleReplCommand(trimmed))
                     continue;
             }
@@ -717,15 +757,20 @@ public sealed class InterpreterHost
                 case "continue":
                 case "c":
                     context.DebugPaused = false;
-                    context.DebugSingleStep = false;
+                    context.ClearDebuggerStep();
                     return true;
                 case "step":
                 case "s":
-                    context.DebugSingleStep = true;
+                    context.ArmDebuggerStep(DebuggerStepMode.Into);
                     context.DebugPaused = false;
                     return true;
                 case "next":
-                    context.DebugSingleStep = true;
+                    context.ArmDebuggerStep(DebuggerStepMode.Over);
+                    context.DebugPaused = false;
+                    return true;
+                case "finish":
+                case "out":
+                    context.ArmDebuggerStep(DebuggerStepMode.Out);
                     context.DebugPaused = false;
                     return true;
                 case "backtrace":
@@ -752,10 +797,10 @@ public sealed class InterpreterHost
                 case "quit":
                 case "q":
                     context.DebugPaused = false;
-                    context.DebugSingleStep = false;
+                    context.ClearDebuggerStep();
                     return false;
                 default:
-                    ConsoleOutput.Writer.WriteLine("unknown debugger command. Try: continue, step, next, backtrace, locals, or :help");
+                    ConsoleOutput.Writer.WriteLine("unknown debugger command. Try: continue, step, next, finish, backtrace, locals, or :help");
                     break;
             }
         }

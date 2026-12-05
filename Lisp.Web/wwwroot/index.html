@@ -320,7 +320,9 @@
           <span id="debugger-countdown" aria-label="Debugger pause timeout"></span>
           <div class="debugger-actions">
             <button class="button" id="debug-continue" type="button">Continue</button>
-            <button class="button" id="debug-step" type="button">Step</button>
+            <button class="button" id="debug-step" type="button" title="Step into the next expression">Step into</button>
+            <button class="button" id="debug-next" type="button" title="Run through the current procedure call">Step over</button>
+            <button class="button" id="debug-finish" type="button" title="Run until the current procedure returns">Step out</button>
             <button class="button" id="debug-stop" type="button">Stop</button>
           </div>
         </div>
@@ -698,13 +700,15 @@ Enter Scheme expressions or REPL commands in the editor.
 - \`:history [N|/pattern/]\` — Show session history
 - \`:load\` — Choose and evaluate a local file
 - \`:break [NAME|clear]\` — Manage breakpoints
-- \`:continue\` / \`:step\` / \`:next\` / \`:stop\` — Control a paused evaluation
+- \`:continue\` / \`:step\` / \`:next\` / \`:finish\` / \`:stop\` — Control a paused evaluation
 - \`:backtrace\` / \`:locals\` — Inspect a paused evaluation
 - \`:quit\` / \`:exit\` — Reset the web session
 
 ## Debugging
 
 Enable debugging with \`(debug #t)\`, then set a breakpoint with \`:break NAME\`.
+Step into with \`:step\`, over the current call with \`:next\`, or out of the
+current procedure with \`:finish\`.
 Paused evaluations are cancelled after five minutes. Use the debugger controls or
 reset the session to stop a paused evaluation.
 
@@ -2123,7 +2127,7 @@ displayed text, including a truncation notice when applicable.`;
 
     function showPause(details) {
       pause = details;
-      append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse Continue, Step, Stop, Locals, or Backtrace.`);
+      append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse Continue, Step into, Step over, Step out, Stop, Locals, or Backtrace.`);
       debuggerPanel.hidden = false;
       debuggerLocation.textContent = `in ${details.procedure}${details.source ? ` at ${details.source}` : ""}: ${details.expression}`;
       setStatus("Debugger paused");
@@ -2287,12 +2291,13 @@ displayed text, including a truncation notice when applicable.`;
             setStatus("Debugger paused");
             return;
           }
-          if (![":continue", ":step", ":next", ":stop", ":quit", ":exit"].includes(command)) {
+          if (![":continue", ":step", ":next", ":finish", ":out", ":stop", ":quit", ":exit"].includes(command)) {
             throw new Error("Evaluation is paused. Use a debugger command or reset the session.");
           }
           clearTimeout(pauseTimer);
           stopped = command === ":stop";
-          const action = [":stop", ":quit", ":exit"].includes(command) ? "stop" : command.slice(1);
+          const action = [":stop", ":quit", ":exit"].includes(command) ? "stop"
+            : command === ":out" ? "finish" : command.slice(1);
           data = action === "stop"
             ? await post("/api/debug", { sessionId, operationId: pause.operationId, action })
             : await resumeCancelable(pause.operationId, action);
@@ -2394,6 +2399,8 @@ displayed text, including a truncation notice when applicable.`;
     loadFileButton.addEventListener("click", () => openFilePicker());
     document.getElementById("debug-continue").addEventListener("click", () => submitExpression(":continue"));
     document.getElementById("debug-step").addEventListener("click", () => submitExpression(":step"));
+    document.getElementById("debug-next").addEventListener("click", () => submitExpression(":next"));
+    document.getElementById("debug-finish").addEventListener("click", () => submitExpression(":finish"));
     document.getElementById("debug-stop").addEventListener("click", () => submitExpression(":stop"));
     document.getElementById("debug-locals").addEventListener("click", () => inspectPause("locals"));
     document.getElementById("debug-backtrace").addEventListener("click", () => inspectPause("backtrace"));

@@ -300,7 +300,9 @@ internal sealed class LispSession
         var resume = normalized switch
         {
             "continue" => DebuggerResumeAction.Continue,
-            "step" or "next" => DebuggerResumeAction.Step,
+            "step" or "into" => DebuggerResumeAction.Step,
+            "next" or "over" => DebuggerResumeAction.StepOver,
+            "finish" or "out" => DebuggerResumeAction.StepOut,
             "stop" => DebuggerResumeAction.Stop,
             _ => (DebuggerResumeAction?)null
         };

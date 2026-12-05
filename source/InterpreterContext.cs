@@ -2,6 +2,8 @@ namespace Lisp;
 
 public sealed record DebugFrameSnapshot(string ProcedureName, string Expression, string? SourceLocation);
 
+public enum DebuggerStepMode { Into, Over, Out }
+
 public sealed class InterpreterContext
 {
     private sealed class ImportTargetScope(Env? previous) : IDisposable
@@ -111,6 +113,17 @@ public sealed class InterpreterContext
     public TextWriter? DiagnosticOutput { get; set; }
     public Func<DebuggerPauseException, DebuggerResumeAction>? DebuggerPauseHandler { get; set; }
     private bool _suppressBreakpoint;
+    private DebuggerStepMode _debuggerStepMode;
+    private int _debuggerStepDepth;
+    private bool _debuggerCurrentIsProcedureEntry;
+    private SourceSpan? _debuggerCurrentSource;
+    private SourceSpan? _debuggerStepSource;
+    private bool _debuggerCurrentMatchesBreakpoint;
+    private bool _suppressedBreakpointUntilFrameExit;
+    private int _suppressedBreakpointDepth;
+    private SourceSpan? _suppressedBreakpointSource;
+    private string? _suppressedBreakpointExpression;
+    private string? _debuggerCurrentExpressionText;
     public bool ShowInputLines { get; set; }
     public bool TraceIndent { get; set; } = true;
     public bool TraceShowCode { get; set; }
@@ -234,8 +247,46 @@ public sealed class InterpreterContext
                 _debugLocals.Add((binding.Key.ToString() ?? "<symbol>", binding.Value));
     }
 
-    public void TryPause(Expression expr, string? procedureName, Env? env)
+    public void ArmDebuggerStep(DebuggerStepMode mode)
     {
+        _debuggerStepMode = mode;
+        _debuggerStepDepth = DebugBacktrace.Count
+            - (mode == DebuggerStepMode.Over && _debuggerCurrentIsProcedureEntry ? 1 : 0);
+        _debuggerStepSource = _debuggerCurrentSource;
+        DebugSingleStep = true;
+    }
+
+    public void ClearDebuggerStep()
+    {
+        DebugSingleStep = false;
+        _debuggerStepMode = DebuggerStepMode.Into;
+        _debuggerStepSource = null;
+    }
+
+    private bool HasMovedPastDebuggerStepSource(Expression expr) =>
+        !_debuggerStepSource.HasValue || !expr.Source.HasValue || expr.Source.Value != _debuggerStepSource.Value;
+
+    private bool ShouldReleaseBreakpointSuppression()
+    {
+        if (!_suppressBreakpoint)
+            return false;
+        if (_suppressedBreakpointUntilFrameExit)
+        {
+            return DebugBacktrace.Count < _suppressedBreakpointDepth
+                || (_debuggerCurrentIsProcedureEntry && DebugBacktrace.Count == _suppressedBreakpointDepth
+                    && (_debuggerCurrentSource != _suppressedBreakpointSource
+                        || _debuggerCurrentExpressionText != _suppressedBreakpointExpression));
+        }
+
+        return DebugBacktrace.Count <= _suppressedBreakpointDepth
+            && (_debuggerCurrentSource != _suppressedBreakpointSource
+                || (_debuggerCurrentSource is null && _debuggerCurrentExpressionText != _suppressedBreakpointExpression));
+    }
+
+    public void TryPause(Expression expr, string? procedureName, Env? env, bool isProcedureEntry = false)
+    {
+        _debuggerCurrentIsProcedureEntry = isProcedureEntry;
+        _debuggerCurrentSource = expr.Source;
         if (DebugPaused)
             return;
 
@@ -248,18 +299,33 @@ public sealed class InterpreterContext
             _ => expr.ToString() ?? "<unknown>",
         };
 
-        bool shouldPauseByBreakpoint = Breakpoints.Any(bp =>
-            label.Contains(bp, StringComparison.OrdinalIgnoreCase)
-            || (procedureName?.Contains(bp, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (expr.Source?.FormatLocation().Contains(bp, StringComparison.OrdinalIgnoreCase) ?? false));
+        string? calledProcedure = expr switch
+        {
+            Var variable => variable.GetName(),
+            App { Rator: Var operatorVariable } => operatorVariable.GetName(),
+            _ => null,
+        };
+        bool matchesProcedure = Breakpoints.Any(bp => string.Equals(procedureName, bp, StringComparison.OrdinalIgnoreCase));
+        bool shouldPauseByBreakpoint = matchesProcedure || Breakpoints.Any(bp =>
+            string.Equals(label, bp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(calledProcedure, bp, StringComparison.OrdinalIgnoreCase));
+        _debuggerCurrentMatchesBreakpoint = shouldPauseByBreakpoint;
+        _debuggerCurrentExpressionText = expr.ToString();
 
-        if (!shouldPauseByBreakpoint)
+        if (ShouldReleaseBreakpointSuppression())
             _suppressBreakpoint = false;
 
-        if (DebugSingleStep && DebugEnabled)
+        bool stepReached = _debuggerStepMode switch
+        {
+            DebuggerStepMode.Into => DebugBacktrace.Count != _debuggerStepDepth || HasMovedPastDebuggerStepSource(expr),
+            DebuggerStepMode.Over => DebugBacktrace.Count <= _debuggerStepDepth && HasMovedPastDebuggerStepSource(expr),
+            DebuggerStepMode.Out => DebugBacktrace.Count < _debuggerStepDepth && HasMovedPastDebuggerStepSource(expr),
+            _ => true,
+        };
+        if (DebugSingleStep && DebugEnabled && stepReached)
         {
             CaptureDebugFrame(procedureName, expr, env);
-            DebugSingleStep = false;
+            ClearDebuggerStep();
             DebugPaused = true;
             Pause(expr, procedureName);
             return;
@@ -284,8 +350,34 @@ public sealed class InterpreterContext
             var action = DebuggerPauseHandler(pause);
             if (action == DebuggerResumeAction.Stop)
                 throw new UserInterruptException();
-            DebugSingleStep = action == DebuggerResumeAction.Step;
-            _suppressBreakpoint = true;
+            switch (action)
+            {
+                case DebuggerResumeAction.Step:
+                    ArmDebuggerStep(DebuggerStepMode.Into);
+                    break;
+                case DebuggerResumeAction.StepOver:
+                    ArmDebuggerStep(DebuggerStepMode.Over);
+                    break;
+                case DebuggerResumeAction.StepOut:
+                    ArmDebuggerStep(DebuggerStepMode.Out);
+                    break;
+                default:
+                    ClearDebuggerStep();
+                    break;
+            }
+            if (_debuggerCurrentMatchesBreakpoint && !_suppressBreakpoint)
+            {
+                _suppressBreakpoint = true;
+                _suppressedBreakpointDepth = DebugBacktrace.Count;
+                _suppressedBreakpointUntilFrameExit = Breakpoints.Any(bp =>
+                    string.Equals(DebugCurrentProcedure, bp, StringComparison.OrdinalIgnoreCase));
+                _suppressedBreakpointSource = _debuggerCurrentSource;
+                _suppressedBreakpointExpression = _debuggerCurrentExpressionText;
+            }
+            else if (!_debuggerCurrentMatchesBreakpoint)
+            {
+                _suppressBreakpoint = false;
+            }
         }
         finally
         {

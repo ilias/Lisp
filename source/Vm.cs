@@ -231,7 +231,8 @@ public static class Vm
                 {
                     bool stayInCurrentFrame = true;
 
-                    InterpreterContext.RequireCurrent().TryPause(GetCurrentSource(frame) ?? frame.CallSite ?? frame.Chunk.RootExpr ?? new Lit(Pair.Empty), frame.ProcedureName, frame.Env);
+                    InterpreterContext.RequireCurrent().TryPause(GetCurrentSource(frame) ?? frame.CallSite ?? frame.Chunk.RootExpr ?? new Lit(Pair.Empty),
+                        frame.ProcedureName, frame.Env, isProcedureEntry: frameCount > 1 && frame.Pc == 0);
 
                     if (frame.Pc >= code.Count)
                     {

@@ -47,7 +47,7 @@ public sealed class LispException : Exception
 public sealed class UserInterruptException() : Exception("evaluation interrupted by user") { }
 
 /// <summary>Action to take after an embedded debugger pause.</summary>
-public enum DebuggerResumeAction { Continue, Step, Stop }
+public enum DebuggerResumeAction { Continue, Step, StepOver, StepOut, Stop }
 
 public sealed class DebuggerPauseException : Exception
 {

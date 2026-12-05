@@ -79,6 +79,52 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebDebuggerStepOverSkipsCalledProcedureBody()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define (step-helper) (+ 1 2)) (define (step-target) (begin (step-helper) 44))")).Error);
+        Assert.Null((await Run(":break step-target")).Error);
+        Assert.Null((await Run("(debug #t)")).Error);
+
+        var result = await Run("(begin (step-target) 99)");
+        Assert.NotNull(result.Pause);
+        result = await session.ResumeAsync(result.Pause.OperationId, "next", CancellationToken.None);
+
+        Assert.NotNull(result.Pause);
+        Assert.Contains("99", result.Pause.Expression);
+        Assert.Null(result.Error);
+        result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.Null(result.Pause);
+        Assert.Equal("99", result.Result);
+    }
+
+    [Fact]
+    public async Task WebDebuggerStepOutResumesAtCaller()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define (step-helper) (+ 1 2)) (define (step-target) (begin (step-helper) 44))")).Error);
+        Assert.Null((await Run(":break step-helper")).Error);
+        Assert.Null((await Run("(debug #t)")).Error);
+
+        var result = await Run("(begin (step-target) 99)");
+        Assert.NotNull(result.Pause);
+        result = await session.ResumeAsync(result.Pause.OperationId, "step", CancellationToken.None);
+        Assert.NotNull(result.Pause);
+        result = await session.ResumeAsync(result.Pause.OperationId, "finish", CancellationToken.None);
+
+        Assert.NotNull(result.Pause);
+        Assert.Contains("44", result.Pause.Expression);
+        Assert.Null(result.Error);
+        result = await session.ResumeAsync(result.Pause.OperationId, "continue", CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.Null(result.Pause);
+        Assert.Equal("99", result.Result);
+    }
+
+    [Fact]
     public async Task WebSessionRejectsServerFilePathsAndCanLoadFileContent()
     {
         var session = new LispSession();

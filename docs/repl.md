@@ -31,7 +31,9 @@ During a debugger pause, these commands are also available:
 
 ```text
 :continue
-:step / :next
+:step       ; step into
+:next       ; step over
+:finish     ; step out of the current procedure
 :backtrace
 :locals
 ```
