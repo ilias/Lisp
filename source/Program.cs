@@ -173,7 +173,10 @@ public sealed class Program
         => RuntimeStats.ResetTotals();
 
     public static void ResetProfile()
-        => RuntimeStats.ResetTotals();
+    {
+        RuntimeStats.ResetTotals();
+        RuntimeContext.ResetFunctionProfile();
+    }
 
     public static void BeginStats()
         => InterpreterContext.BeginStats();

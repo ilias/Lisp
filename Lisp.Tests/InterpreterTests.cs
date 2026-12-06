@@ -206,6 +206,28 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebProfileReturnsNestedFunctionTimingsForVisualization()
+    {
+        var session = new LispSession();
+        async Task<SessionResult> Run(string expression) => await session.EvalAsync(expression, false, CancellationToken.None);
+        Assert.Null((await Run("(define (profile-leaf n) (+ n 1)) (define (profile-parent n) (+ (profile-leaf n) 2))")).Error);
+
+        var result = await Run(":profile (profile-parent 5)");
+
+        Assert.Null(result.Error);
+        Assert.Contains("profile totals", result.Output);
+        Assert.NotNull(result.Profile);
+        var topLevel = Assert.Single(result.Profile.Functions);
+        Assert.Equal("<top-level>", topLevel.Name);
+        var parent = Assert.Single(topLevel.Children, node => node.Name == "profile-parent");
+        var leaf = Assert.Single(parent.Children);
+        Assert.Equal("profile-leaf", leaf.Name);
+        Assert.Equal(1, parent.Calls);
+        Assert.Equal(1, leaf.Calls);
+        Assert.True(parent.InclusiveMs >= leaf.InclusiveMs);
+    }
+
+    [Fact]
     public async Task WebLibraryCatalogDescribesStartupBindingsWithoutChangingSession()
     {
         var session = new LispSession();
@@ -469,6 +491,17 @@ public sealed class InterpreterTests
         Assert.Equal("(\"hello\" \"world\")", Util.Dump(value));
         Assert.Equal("(hello world)", Util.Dump(value, quoteStrings: false));
         Assert.Equal("(hello world)", Util.PrettyPrint(value, quoteStrings: false));
+    }
+
+    [Fact]
+    public void EscapesStringsSoDumpedValuesCanBeReadBack()
+    {
+        var host = CreateHost();
+        const string value = "a\n\"b\"\\c\0\a\b\r\t\u007f";
+        var printed = Util.Dump((object)value);
+
+        Assert.Equal("\"a\\n\\\"b\\\"\\\\c\\0\\a\\b\\r\\t\\x7f;\"", printed);
+        Assert.Equal(value, host.Eval(printed));
     }
 
     [Fact]

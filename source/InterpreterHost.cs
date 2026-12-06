@@ -45,6 +45,8 @@ public sealed class InterpreterHost
     public bool StartupMessagesEnabled { get; }
     /// <summary>Gets the default source name used by <see cref="Eval(string, string?)"/>.</summary>
     public string DefaultSourceName { get; }
+    /// <summary>Returns a copy of the most recently collected function profile.</summary>
+    public FunctionProfileReport GetFunctionProfileReport() => Program.Context.GetFunctionProfileReport();
     /// <summary>Gets the configured startup output writer.</summary>
     public TextWriter Output { get; }
     /// <summary>Gets the configured startup error writer.</summary>

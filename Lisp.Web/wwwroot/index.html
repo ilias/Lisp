@@ -152,6 +152,14 @@
   .visual-result table { border-collapse: collapse; }
   .visual-result td { padding: .2rem .5rem; border: 1px solid var(--line); }
   .visual-result canvas { max-width: 100%; background: white; }
+  #canvas-editor-stage { max-width: 100%; border: 1px solid var(--line); background: white; cursor: crosshair; touch-action: none; }
+  .profile-output { display: grid; gap: .4rem; max-width: 52rem; }
+  .profile-tree { display: grid; gap: .25rem; font-size: .78rem; }
+  .profile-row { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(4rem, 1fr) auto; align-items: center; gap: .5rem; }
+  .profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .profile-bar-track { height: .55rem; overflow: hidden; border-radius: .3rem; background: var(--line); }
+  .profile-bar { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .profile-meta { color: var(--muted); white-space: nowrap; }
   .modal-editor .CodeMirror { height: min(55vh, 30rem); border: 1px solid var(--line); font: .9rem/1.5 "Cascadia Code", Consolas, monospace; }
   .dialog-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
   .dialog-controls input, .dialog-controls select { padding: .45rem; color: var(--text); background: var(--button-bg); border: 1px solid var(--line); border-radius: .4rem; }
@@ -424,10 +432,11 @@
               <button class="button" id="replace-all" type="button">Replace all</button>
               <span id="find-status" role="status"></span>
             </div>
-            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
+            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="import-data-button" type="button">Import JSON/CSV</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
           </div>
           <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for a new line; brackets and quotes auto-pair; the default run shortcut is Ctrl or Command + Enter; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
+          <input id="import-data-file" type="file" accept=".json,.csv,application/json,text/csv" hidden>
         </div>
       </form>
       <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
@@ -574,10 +583,26 @@
     </div>
     <textarea id="modal-editor-text" aria-label="Advanced editor"></textarea>
   </dialog>
+  <dialog id="canvas-editor-dialog" aria-labelledby="canvas-editor-title">
+    <h2 id="canvas-editor-title">Canvas editor</h2>
+    <p>Choose a shape, then click the canvas to add it. Use Undo to remove the last shape.</p>
+    <div class="dialog-controls">
+      <label for="canvas-tool">Shape</label>
+      <select id="canvas-tool"><option value="rect">Rectangle</option><option value="circle">Circle</option><option value="line">Line</option><option value="text">Text</option></select>
+      <label for="canvas-color">Color</label><input id="canvas-color" type="color" value="#202020">
+      <label for="canvas-text">Text</label><input id="canvas-text" type="text" maxlength="500" value="Text">
+      <button class="button" id="canvas-undo" type="button">Undo shape</button>
+      <button class="button" id="canvas-export-scheme" type="button">Export Scheme</button>
+      <button class="button" id="canvas-insert-scheme" type="button">Insert into editor</button>
+      <button class="button" id="canvas-export-png" type="button">Export PNG</button>
+      <button class="button" id="canvas-editor-close" type="button">Close</button>
+    </div>
+    <canvas id="canvas-editor-stage" aria-label="Editable drawing canvas"></canvas>
+  </dialog>
   <script type="module">
     import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs";
+    import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=2";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -642,6 +667,8 @@
     const focusConsole = document.getElementById("focus-console");
     const openFileButton = document.getElementById("open-file-button");
     const loadFileButton = document.getElementById("load-file-button");
+    const importDataButton = document.getElementById("import-data-button");
+    const importDataFile = document.getElementById("import-data-file");
     const highlight = document.getElementById("highlight");
     const parenStatus = document.getElementById("paren-status");
     const cursorPosition = document.getElementById("cursor-position");
@@ -754,6 +781,12 @@ Use the editor tabs to keep separate primary and secondary buffers; they share t
 same interpreter session. Drag tabs or use the move arrows to reorder them. Right-click
 a tab or press Shift+F10 on a focused tab for its actions, including close all. A dot marks
 buffers changed since opening or downloading; **Save editor** downloads the last-focused buffer.
+**Import JSON/CSV** inserts quoted data at the caret without evaluating it.
+JSON objects and arrays become tagged \`json-object\` and \`json-array\` lists,
+JSON null becomes \`json-null\`, and JSON numbers become exact Scheme integers
+or rationals (negative zero remains inexact). CSV rows become lists of strings.
+Imports are limited to 1 MB and 4,096 digits per number; CSV uses strict
+comma/quote parsing and preserves embedded newlines.
 Drag the divider (or use its arrow keys) to resize panels; **Focus** expands either
 panel. Suggestions appear at the caret with prefix and fuzzy matches: Up/Down selects,
 Enter or Tab accepts, Escape dismisses, and Alt+D shows documentation for the selected suggestion.
@@ -770,12 +803,19 @@ cleared or the browser tab closes; duplicated browser tabs may inherit a copy.
 Lists can be shown as trees or tables. A result such as
 \`(canvas 100 80 (rect 10 10 30 20 "#ff0000"))\` can be shown as a drawing;
 supported commands are line, rect, circle, and text with six-digit hex colors.
-Canvas data is limited to 2,048 pixels per dimension and 256 commands.
+Canvas data is limited to 2,048 pixels per dimension and 256 commands. **Edit
+drawing** lets you add shapes by clicking, undo the last shape, export Scheme
+data or PNG, and insert the Scheme form into the active editor. List results
+include JSON export; unsupported values such as symbols and rationals are
+rejected instead of being coerced, except finite-decimal rationals which are
+written as JSON numbers. CSV export is available only for rectangular tables
+of strings.
 The Runtime entry shows server elapsed time (including debugger pauses) and
 approximate process-wide allocations. Compare editors runs both expressions once
 in order, in this session, and may change its state. Profile expression runs
-\`:profile\`; it reports runtime statistics, not per-function timings. Copy or rerun
-individual console runs, or use **Export console** to download the retained output.
+\`:profile\` once and shows a bounded function call tree with inclusive timings;
+**Export profile JSON** downloads its data. Parent and child timings overlap.
+Copy or rerun individual console runs, or use **Export console** to download the retained output.
 Rerunning asks for confirmation because side effects happen again. The console's
 **Max lines** controls the total displayed text lines across retained entries. Newer
 entries take priority; increase the limit to see more. Copy and export use the
@@ -1477,6 +1517,7 @@ displayed text, including a truncation notice when applicable.`;
       }
       loadFileButton.disabled = busy || Boolean(pause);
       openFileButton.disabled = busy || Boolean(pause);
+      importDataButton.disabled = busy || Boolean(pause);
     }
 
     workspaceLayout.addEventListener("click", () => {
@@ -1510,6 +1551,139 @@ displayed text, including a truncation notice when applicable.`;
       updateEditor();
       setStatus(message);
     }
+
+    let editableDrawing = null;
+    let canvasEditorUpdate = null;
+    const canvasEditorDialog = document.getElementById("canvas-editor-dialog");
+    const canvasEditorStage = document.getElementById("canvas-editor-stage");
+    const canvasTool = document.getElementById("canvas-tool");
+    const canvasColor = document.getElementById("canvas-color");
+    const canvasText = document.getElementById("canvas-text");
+
+    function renderCanvas(canvas, drawing) {
+      canvas.width = drawing.width;
+      canvas.height = drawing.height;
+      const context = canvas.getContext("2d");
+      if (!context) return false;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      for (const command of drawing.commands) {
+        const [x, y, a, b] = command.numbers;
+        context.strokeStyle = command.color;
+        context.fillStyle = command.color;
+        if (command.kind === "line") {
+          context.beginPath();
+          context.moveTo(x, y);
+          context.lineTo(a, b);
+          context.stroke();
+        } else if (command.kind === "rect") context.fillRect(x, y, a, b);
+        else if (command.kind === "circle") {
+          context.beginPath();
+          context.arc(x, y, a, 0, Math.PI * 2);
+          context.fill();
+        } else context.fillText(command.text ?? "", x, y);
+      }
+      return true;
+    }
+
+    function cloneDrawing(drawing) {
+      return { width: drawing.width, height: drawing.height,
+        commands: drawing.commands.map(command => ({ ...command, numbers: [...command.numbers] })) };
+    }
+
+    function canvasSchemeSource(drawing, quoted = true) {
+      const commands = drawing.commands.map(command => {
+        const args = [...command.numbers];
+        if (command.kind === "text") args.push(JSON.stringify(command.text ?? ""));
+        args.push(JSON.stringify(command.color));
+        return `(${command.kind} ${args.join(" ")})`;
+      });
+      const body = commands.length ? `\n  ${commands.join("\n  ")}\n` : "";
+      return `${quoted ? "'" : ""}(canvas ${drawing.width} ${drawing.height}${body})`;
+    }
+
+    function insertEditorText(text) {
+      const start = activeEditor.selectionStart;
+      const end = activeEditor.selectionEnd;
+      const value = activeEditor.value;
+      const prefix = start > 0 && !/\s/.test(value[start - 1]) ? "\n" : "";
+      const suffix = end < value.length && !/\s/.test(value[end]) ? "\n" : "";
+      activeEditor.setRangeText(`${prefix}${text}${suffix}`, start, end, "end");
+      recordEditor(activeEditor);
+      updateEditor();
+      activeEditor.focus();
+    }
+
+    function openCanvasEditor(drawing, onUpdate) {
+      editableDrawing = cloneDrawing(drawing);
+      canvasEditorUpdate = onUpdate;
+      if (!renderCanvas(canvasEditorStage, editableDrawing)) {
+        setStatus("Canvas editing is unavailable in this browser", "error");
+        return;
+      }
+      canvasColor.value = editableDrawing.commands.at(-1)?.color ?? "#202020";
+      canvasEditorDialog.showModal();
+    }
+
+    function notifyCanvasChanged() {
+      canvasEditorUpdate?.(editableDrawing);
+      renderCanvas(canvasEditorStage, editableDrawing);
+    }
+
+    canvasEditorStage.addEventListener("click", event => {
+      if (!editableDrawing || editableDrawing.commands.length >= 256) {
+        setStatus("A canvas can contain at most 256 shapes", "error");
+        return;
+      }
+      const bounds = canvasEditorStage.getBoundingClientRect();
+      const x = Math.round(Math.max(0, Math.min(editableDrawing.width - 1,
+        (event.clientX - bounds.left) * editableDrawing.width / bounds.width)));
+      const y = Math.round(Math.max(0, Math.min(editableDrawing.height - 1,
+        (event.clientY - bounds.top) * editableDrawing.height / bounds.height)));
+      const kind = canvasTool.value;
+      const numbers = kind === "line"
+        ? [x, y, Math.min(editableDrawing.width - 1, x + 60), Math.min(editableDrawing.height - 1, y + 40)]
+        : kind === "circle" ? [x, y, Math.min(20, editableDrawing.width - x, editableDrawing.height - y)]
+          : kind === "rect" ? [x, y, Math.min(60, editableDrawing.width - x), Math.min(40, editableDrawing.height - y)]
+            : [x, y];
+      editableDrawing.commands.push({ kind, numbers, color: canvasColor.value, text: kind === "text" ? canvasText.value : undefined });
+      notifyCanvasChanged();
+    });
+
+    document.getElementById("canvas-undo").addEventListener("click", () => {
+      if (!editableDrawing?.commands.length) return;
+      editableDrawing.commands.pop();
+      notifyCanvasChanged();
+    });
+    document.getElementById("canvas-export-scheme").addEventListener("click", () => {
+      if (editableDrawing) downloadText("lisp-canvas.scm", canvasSchemeSource(editableDrawing));
+    });
+    document.getElementById("canvas-insert-scheme").addEventListener("click", () => {
+      if (!editableDrawing) return;
+      insertEditorText(canvasSchemeSource(editableDrawing));
+      setStatus("Canvas Scheme data inserted in the editor");
+    });
+    document.getElementById("canvas-export-png").addEventListener("click", () => {
+      try {
+        canvasEditorStage.toBlob(blob => {
+          if (!blob) {
+            setStatus("Could not export the canvas as PNG", "error");
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "lisp-canvas.png";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setStatus("Canvas PNG download started");
+        }, "image/png");
+      } catch (error) {
+        setStatus(`Canvas export failed: ${error.message}`, "error");
+      }
+    });
+    document.getElementById("canvas-editor-close").addEventListener("click", () => canvasEditorDialog.close());
 
     function syncEditorScroll() {
       highlight.scrollTop = code.scrollTop;
@@ -1990,36 +2164,16 @@ displayed text, including a truncation notice when applicable.`;
       if (className === "result") {
         const parsed = parseListResult(outputText);
         if (parsed) {
-          const drawing = parseCanvasResult(parsed);
+          let drawing = parseCanvasResult(parsed);
           const visual = document.createElement("div");
           visual.className = "visual-result";
           visual.hidden = true;
+          let drawingCanvas = null;
           if (drawing) {
-            const canvas = document.createElement("canvas");
-            canvas.width = drawing.width;
-            canvas.height = drawing.height;
-            canvas.setAttribute("aria-label", "Drawing; the original Scheme data is available above");
-            const context = canvas.getContext("2d");
-            if (!context) visual.textContent = "Canvas rendering is unavailable in this browser.";
-            else {
-              for (const command of drawing.commands) {
-                const [x, y, a, b] = command.numbers;
-                context.strokeStyle = command.color;
-                context.fillStyle = command.color;
-                if (command.kind === "line") {
-                  context.beginPath();
-                  context.moveTo(x, y);
-                  context.lineTo(a, b);
-                  context.stroke();
-                } else if (command.kind === "rect") context.fillRect(x, y, a, b);
-                else if (command.kind === "circle") {
-                  context.beginPath();
-                  context.arc(x, y, a, 0, Math.PI * 2);
-                  context.fill();
-                } else context.fillText(command.text, x, y);
-              }
-              visual.append(canvas);
-            }
+            drawingCanvas = document.createElement("canvas");
+            drawingCanvas.setAttribute("aria-label", "Drawing; the original Scheme data is available above");
+            if (!renderCanvas(drawingCanvas, drawing)) visual.textContent = "Canvas rendering is unavailable in this browser.";
+            else visual.append(drawingCanvas);
           } else if (isTable(parsed)) {
             const table = document.createElement("table");
             table.setAttribute("aria-label", "Result table");
@@ -2060,6 +2214,49 @@ displayed text, including a truncation notice when applicable.`;
           const controls = document.createElement("div");
           controls.className = "visual-result";
           controls.append(button);
+          const jsonExport = document.createElement("button");
+          jsonExport.type = "button";
+          jsonExport.className = "button";
+          jsonExport.textContent = "Export JSON";
+          jsonExport.addEventListener("click", () => {
+            try {
+              downloadText("lisp-result.json", exportSchemeResultAsJson(parsed));
+              setStatus("Result JSON download started");
+            } catch (error) {
+              setStatus(`JSON export failed: ${error.message}`, "error");
+            }
+          });
+          controls.append(jsonExport);
+          if (isTable(parsed) && parsed.every(row => row.every(cell => cell.startsWith('"') && cell.endsWith('"')))) {
+            const csvExport = document.createElement("button");
+            csvExport.type = "button";
+            csvExport.className = "button";
+            csvExport.textContent = "Export CSV";
+            csvExport.addEventListener("click", () => {
+              try {
+                downloadText("lisp-result.csv", exportSchemeTableAsCsv(parsed));
+                setStatus("Result CSV download started");
+              } catch (error) {
+                setStatus(`CSV export failed: ${error.message}`, "error");
+              }
+            });
+            controls.append(csvExport);
+          }
+          if (drawing) {
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.className = "button";
+            editButton.textContent = "Edit drawing";
+            editButton.addEventListener("click", () => openCanvasEditor(drawing, updated => {
+              drawing = updated;
+              if (drawingCanvas) renderCanvas(drawingCanvas, drawing);
+              const text = canvasSchemeSource(drawing, false);
+              content.textContent = text;
+              const retained = entryContents.get(content);
+              if (retained) retained.text = text;
+            }));
+            controls.append(editButton);
+          }
           entry.append(controls, visual);
         }
       }
@@ -2380,6 +2577,7 @@ displayed text, including a truncation notice when applicable.`;
           append("result", "Result", data.result);
         }
         if (data.metrics) appendMetrics(data.metrics);
+        if (data.profile) appendFunctionProfile(data.profile);
         if (data.pause) showPause(data.pause);
         outcome = data;
       } catch (error) {
@@ -2427,6 +2625,28 @@ displayed text, including a truncation notice when applicable.`;
 
     openFileButton.addEventListener("click", () => openFilePicker("edit"));
     loadFileButton.addEventListener("click", () => openFilePicker());
+    importDataButton.addEventListener("click", () => {
+      if (busy || pause) return;
+      importDataFile.value = "";
+      importDataFile.click();
+    });
+    importDataFile.addEventListener("change", async () => {
+      const file = importDataFile.files[0];
+      if (!file) return;
+      try {
+        if (busy || pause) throw new Error("The session is busy or paused.");
+        if (file.size > 1_000_000) throw new RangeError("Import files must be no larger than 1 MB.");
+        const extension = file.name.toLowerCase().split(".").at(-1);
+        const source = importDataAsScheme(await file.text(), extension);
+        insertEditorText(source);
+        setStatus(`${file.name} imported as quoted Scheme data`);
+      } catch (error) {
+        append("error", "Import error", `Could not import data: ${error.message}`);
+        setStatus("Data import failed", "error");
+      } finally {
+        importDataFile.value = "";
+      }
+    });
     document.getElementById("debug-continue").addEventListener("click", () => submitExpression(":continue"));
     document.getElementById("debug-step").addEventListener("click", () => submitExpression(":step"));
     document.getElementById("debug-next").addEventListener("click", () => submitExpression(":next"));
@@ -2455,6 +2675,65 @@ displayed text, including a truncation notice when applicable.`;
 
     function appendMetrics(metrics) {
       append("output", "Runtime", `${metrics.elapsedMs.toFixed(3)} ms server elapsed; ${metrics.processAllocatedBytes.toLocaleString()} process-wide allocated bytes (approximate)`);
+    }
+
+    function appendFunctionProfile(report) {
+      const entry = document.createElement("div");
+      entry.className = "entry output profile-output";
+      const heading = document.createElement("span");
+      heading.className = "entry-label";
+      heading.textContent = "Function profile (inclusive time)";
+      const controls = document.createElement("div");
+      controls.className = "dialog-controls";
+      const exportButton = document.createElement("button");
+      exportButton.type = "button";
+      exportButton.className = "button";
+      exportButton.textContent = "Export profile JSON";
+      exportButton.addEventListener("click", () => {
+        try {
+          downloadText("lisp-profile.json", JSON.stringify(report, null, 2));
+          setStatus("Profile JSON download started");
+        } catch (error) {
+          setStatus(`Profile export failed: ${error.message}`, "error");
+        }
+      });
+      controls.append(exportButton);
+      const tree = document.createElement("div");
+      tree.className = "profile-tree";
+      const rootTime = report.functions.reduce((total, node) => total + node.inclusiveMs, 0);
+      const addRows = (nodes, depth, parentTime) => {
+        for (const node of nodes) {
+          const row = document.createElement("div");
+          row.className = "profile-row";
+          row.style.paddingLeft = `${Math.min(depth, 16) * 12}px`;
+          const name = document.createElement("span");
+          name.className = "profile-name";
+          name.textContent = node.name;
+          name.title = node.name;
+          const track = document.createElement("span");
+          track.className = "profile-bar-track";
+          track.setAttribute("aria-label", `${node.inclusiveMs.toFixed(3)} milliseconds inclusive`);
+          const bar = document.createElement("span");
+          bar.className = "profile-bar";
+          bar.style.width = `${parentTime > 0 ? Math.min(100, node.inclusiveMs / parentTime * 100) : 0}%`;
+          track.append(bar);
+          const meta = document.createElement("span");
+          meta.className = "profile-meta";
+          meta.textContent = `${node.inclusiveMs.toFixed(3)} ms · ${node.calls} calls`;
+          row.append(name, track, meta);
+          tree.append(row);
+          addRows(node.children, depth + 1, node.inclusiveMs);
+        }
+      };
+      addRows(report.functions, 0, rootTime);
+      if (report.truncated) {
+        const notice = document.createElement("span");
+        notice.className = "profile-meta";
+        notice.textContent = "Profile tree truncated at its collection limit.";
+        tree.append(notice);
+      }
+      entry.append(heading, controls, tree);
+      (activeConsoleRun ?? log).append(entry);
     }
 
     compareCode.addEventListener("click", async () => {

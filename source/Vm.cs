@@ -8,6 +8,7 @@ internal struct CallFrame(Chunk chunk, Env env, int stackBase)
     public int StackBase = stackBase;
     public Expression? CallSite;
     public string? ProcedureName;
+    public FunctionProfileInvocation? ProfileInvocation;
 }
 
 public enum DisassemblyMode
@@ -43,11 +44,13 @@ public static class Vm
     private static void ReturnToCaller(ref object?[] stack, ref int sp, ref int frameCount, in CallFrame frame)
     {
         var retVal = sp > frame.StackBase ? stack[--sp] : Pair.Empty;
+        var interpreterContext = InterpreterContext.RequireCurrent();
+        interpreterContext.EndFunctionProfile(frame.ProfileInvocation);
         if (TryGetTracedCallSymbol(frame.CallSite, out var tracedSymbol))
             TraceOutput.EmitReturn(tracedSymbol, retVal, frame.CallSite);
         sp = frame.StackBase;
         frameCount--;
-        InterpreterContext.RequireCurrent().PopDebugFrame();
+        interpreterContext.PopDebugFrame();
         Push(ref stack, ref sp, retVal);
     }
 
@@ -73,6 +76,12 @@ public static class Vm
         int procIdx)
     {
         var callEnv = vmClosure.env.Extend(vmClosure.Chunk.Params, args, vmClosure.Chunk.Arity);
+        var interpreterContext = InterpreterContext.RequireCurrent();
+        var procedureName = GetProcedureName(vmClosure, vmClosure.Chunk);
+        var profileParent = tail ? frame.ProfileInvocation?.Parent : frame.ProfileInvocation?.Node;
+        if (tail)
+            interpreterContext.EndFunctionProfile(frame.ProfileInvocation);
+        var profileInvocation = interpreterContext.BeginFunctionProfile(procedureName, profileParent);
         if (tail)
         {
             sp = procIdx;
@@ -81,7 +90,8 @@ public static class Vm
             frame.Env = callEnv;
             frame.StackBase = sp;
             frame.CallSite = callSite;
-            frame.ProcedureName = GetProcedureName(vmClosure, vmClosure.Chunk);
+            frame.ProcedureName = procedureName;
+            frame.ProfileInvocation = profileInvocation;
             code = frame.Chunk.Code;
             InterpreterContext.RecordTailCall();
         }
@@ -93,7 +103,8 @@ public static class Vm
             frames[frameCount++] = new CallFrame(vmClosure.Chunk, callEnv, sp)
             {
                 CallSite = callSite,
-                ProcedureName = GetProcedureName(vmClosure, vmClosure.Chunk),
+                ProcedureName = procedureName,
+                ProfileInvocation = profileInvocation,
             };
             InterpreterContext.RequireCurrent().PushDebugFrame(frames[frameCount - 1].ProcedureName, callSite ?? vmClosure.Chunk.RootExpr ?? new Lit(Pair.Empty), callEnv);
         }
@@ -125,7 +136,18 @@ public static class Vm
             case Closure treeWalkClosure:
                 sp = procIdx;
                 {
-                    var result = ResolveTailCalls(treeWalkClosure.Eval(callArgs));
+                    var context = InterpreterContext.RequireCurrent();
+                    var profile = context.BeginFunctionProfile(
+                        treeWalkClosure.DebugName ?? "<procedure>", frame.ProfileInvocation?.Node);
+                    object result;
+                    try
+                    {
+                        result = ResolveTailCalls(treeWalkClosure.Eval(callArgs));
+                    }
+                    finally
+                    {
+                        context.EndFunctionProfile(profile);
+                    }
                     TryEmitTraceReturn(callSite, result);
                     Push(ref stack, ref sp, result);
                 }
@@ -211,14 +233,16 @@ public static class Vm
         var stack = new object?[256];
         int sp = 0;
         var frames = new CallFrame[MaxFrames];
-        InterpreterContext.RequireCurrent().ResetDebugFrameStack();
+        var interpreterContext = InterpreterContext.RequireCurrent();
+        interpreterContext.ResetDebugFrameStack();
         int frameCount = 0;
         frames[frameCount++] = new CallFrame(chunk, env, 0)
         {
             CallSite = chunk.RootExpr,
             ProcedureName = "<top-level>",
+            ProfileInvocation = interpreterContext.BeginFunctionProfile("<top-level>", null),
         };
-        InterpreterContext.RequireCurrent().PushDebugFrame("<top-level>", chunk.RootExpr ?? new Lit(Pair.Empty), env);
+        interpreterContext.PushDebugFrame("<top-level>", chunk.RootExpr ?? new Lit(Pair.Empty), env);
 
         try
         {

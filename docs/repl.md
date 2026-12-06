@@ -39,6 +39,12 @@ During a debugger pause, these commands are also available:
 :break [NAME [IF CONDITION]]
 ```
 
+In the web UI, **Profile expression** runs the selected expression once and
+displays a bounded call tree with inclusive function timings and call counts.
+Child timings are included in their parents. Use **Export profile JSON** to
+download the measured tree; direct primitive operations are attributed to their
+enclosing Scheme procedure.
+
 Breakpoint conditions are restricted to variable references, numeric
 comparisons (`=`, `<`, `<=`, `>`, `>=`), and boolean operators (`and`, `or`,
 `not`); arbitrary Scheme code is not evaluated. Use `:break -NAME` to remove a

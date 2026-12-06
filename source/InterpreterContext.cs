@@ -1,11 +1,29 @@
 namespace Lisp;
 
 public sealed record DebugFrameSnapshot(string ProcedureName, string Expression, string? SourceLocation);
+public sealed record FunctionProfileSnapshot(string Name, long Calls, double InclusiveMs, FunctionProfileSnapshot[] Children);
+public sealed record FunctionProfileReport(FunctionProfileSnapshot[] Functions, bool Truncated);
+
+internal sealed class FunctionProfileNode(string name, int depth)
+{
+    public string Name { get; } = name;
+    public int Depth { get; } = depth;
+    public long Calls { get; set; }
+    public long ElapsedTicks { get; set; }
+    public Dictionary<string, FunctionProfileNode> Children { get; } = new(StringComparer.Ordinal);
+}
+
+internal readonly record struct FunctionProfileInvocation(
+    FunctionProfileNode Node,
+    FunctionProfileNode Parent,
+    long StartedAt);
 
 public enum DebuggerStepMode { Into, Over, Out }
 
 public sealed class InterpreterContext
 {
+    private const int MaxFunctionProfileNodes = 512;
+    private const int MaxFunctionProfileDepth = 24;
     private sealed record BreakpointCondition(string Source, Func<Env, bool> Evaluate);
 
     private sealed class ImportTargetScope(Env? previous) : IDisposable
@@ -108,6 +126,9 @@ public sealed class InterpreterContext
     public bool LastValue { get; set; } = true;
     public bool Stats { get; set; }
     public bool Profile { get; set; }
+    private readonly FunctionProfileNode _functionProfileRoot = new("<root>", 0);
+    private int _functionProfileNodes;
+    private bool _functionProfileTruncated;
     public bool DebugEnabled { get; set; }
     public bool DebugSingleStep { get; set; }
     public bool DebugPaused { get; set; }
@@ -182,6 +203,56 @@ public sealed class InterpreterContext
 
     public static bool IsStatsEnabled => Current?.Stats == true;
     public static bool IsProfileEnabled => Current?.Profile == true;
+
+    internal FunctionProfileInvocation? BeginFunctionProfile(string name, FunctionProfileNode? parent)
+    {
+        if (!Profile)
+            return null;
+        parent ??= _functionProfileRoot;
+        if (parent.Depth >= MaxFunctionProfileDepth)
+        {
+            _functionProfileTruncated = true;
+            return null;
+        }
+        if (!parent.Children.TryGetValue(name, out var node))
+        {
+            if (_functionProfileNodes >= MaxFunctionProfileNodes)
+            {
+                _functionProfileTruncated = true;
+                return null;
+            }
+            node = new FunctionProfileNode(name, parent.Depth + 1);
+            parent.Children.Add(name, node);
+            _functionProfileNodes++;
+        }
+        node.Calls++;
+        return new FunctionProfileInvocation(node, parent, Stopwatch.GetTimestamp());
+    }
+
+    internal void EndFunctionProfile(FunctionProfileInvocation? invocation)
+    {
+        if (invocation is not { } sample)
+            return;
+        sample.Node.ElapsedTicks += Stopwatch.GetTimestamp() - sample.StartedAt;
+    }
+
+    internal void ResetFunctionProfile()
+    {
+        _functionProfileRoot.Children.Clear();
+        _functionProfileNodes = 0;
+        _functionProfileTruncated = false;
+    }
+
+    internal FunctionProfileReport GetFunctionProfileReport() =>
+        new(_functionProfileRoot.Children.Values
+            .OrderByDescending(node => node.ElapsedTicks)
+            .Select(CreateFunctionProfileSnapshot)
+            .ToArray(), _functionProfileTruncated);
+
+    private static FunctionProfileSnapshot CreateFunctionProfileSnapshot(FunctionProfileNode node) =>
+        new(node.Name, node.Calls, node.ElapsedTicks * 1000.0 / Stopwatch.Frequency,
+            node.Children.Values.OrderByDescending(child => child.ElapsedTicks)
+                .Select(CreateFunctionProfileSnapshot).ToArray());
 
     public void RegisterSourceDocument(Util.SourceDocument document)
     {

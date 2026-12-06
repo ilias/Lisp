@@ -208,6 +208,333 @@ export function isTable(value) {
     && row.every(cell => typeof cell === "string"));
 }
 
+const maxImportedDataLength = 1_000_000;
+const maxDataNodes = 20_000;
+const jsonNumberTag = "__lisp_json_number__";
+const jsonNumberSymbol = Symbol("json-number");
+const schemeJsonNumberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d*)?(?:[eE][+-]?\d+)?$/;
+const maxJsonNumberDigits = 4096;
+
+function quoteSchemeString(value) {
+  let result = '"';
+  for (const character of value) {
+    switch (character) {
+      case "\\": result += "\\\\"; break;
+      case '"': result += '\\"'; break;
+      case "\n": result += "\\n"; break;
+      case "\r": result += "\\r"; break;
+      case "\t": result += "\\t"; break;
+      case "\0": result += "\\0"; break;
+      case "\x07": result += "\\a"; break;
+      case "\b": result += "\\b"; break;
+      default: {
+        const codePoint = character.codePointAt(0);
+        result += codePoint < 32 || codePoint === 127
+          ? `\\x${codePoint.toString(16)};`
+          : character;
+      }
+    }
+  }
+  return `${result}"`;
+}
+
+function replaceJsonNumbers(text, marker) {
+  let result = "";
+  let inString = false;
+  let escaped = false;
+  const numberPattern = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (inString) {
+      result += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      result += character;
+      continue;
+    }
+    if (character === "-" || /[0-9]/.test(character)) {
+      numberPattern.lastIndex = index;
+      const number = numberPattern.exec(text);
+      if (number) {
+        result += `{"${marker}":${JSON.stringify(number[0])}}`;
+        index += number[0].length - 1;
+        continue;
+      }
+    }
+    result += character;
+  }
+  return result;
+}
+
+function jsonNumberToScheme(value) {
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(value);
+  if (!match) throw new TypeError("Invalid JSON number.");
+  const [, sign, integer, fraction = "", exponentText = "0"] = match;
+  if (integer.length + fraction.length > maxJsonNumberDigits) {
+    throw new RangeError("A JSON number exceeds the 4,096-digit import limit.");
+  }
+  const exponent = Number(exponentText);
+  const scale = fraction.length - exponent;
+  if (!Number.isSafeInteger(exponent) || Math.abs(scale) > maxJsonNumberDigits) {
+    throw new RangeError("A JSON number exponent exceeds the import limit.");
+  }
+  let numerator = BigInt(`${integer}${fraction}`);
+  if (sign === "-") numerator = -numerator;
+  if (numerator === 0n && sign === "-") return "-0.";
+  if (scale < 0) return (numerator * 10n ** BigInt(-scale)).toString();
+  if (scale === 0) return numerator.toString();
+  let denominator = 10n ** BigInt(scale);
+  const gcd = (left, right) => right === 0n ? left : gcd(right, left % right);
+  const divisor = gcd(numerator < 0n ? -numerator : numerator, denominator);
+  numerator /= divisor;
+  denominator /= divisor;
+  return denominator === 1n ? numerator.toString() : `${numerator}/${denominator}`;
+}
+
+function jsonValueToScheme(value, marker, state, depth = 0) {
+  if (depth > 64 || ++state.nodes > maxDataNodes) throw new RangeError("JSON data is too complex to import.");
+  if (value === null) return "json-null";
+  if (typeof value === "boolean") return value ? "#t" : "#f";
+  if (typeof value === "string") return quoteSchemeString(value);
+  if (Array.isArray(value)) {
+    return `(json-array${value.map(item => ` ${jsonValueToScheme(item, marker, state, depth + 1)}`).join("")})`;
+  }
+  if (typeof value !== "object") throw new TypeError("Unsupported JSON value.");
+  if (typeof value[jsonNumberSymbol] === "string") {
+    return jsonNumberToScheme(value[jsonNumberSymbol]);
+  }
+  const entries = Object.entries(value);
+  return `(json-object${entries.map(([key, item]) =>
+    ` (${quoteSchemeString(key)} ${jsonValueToScheme(item, marker, state, depth + 1)})`).join("")})`;
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  let afterQuote = false;
+  let fieldStart = true;
+  let recordStarted = false;
+  let cellCount = 0;
+  const pushField = () => {
+    if (field.length > 65_536) throw new RangeError("A CSV field exceeds the 65,536-character limit.");
+    row.push(field);
+    field = "";
+    fieldStart = true;
+    afterQuote = false;
+    recordStarted = false;
+    if (++cellCount > maxDataNodes) throw new RangeError("CSV data contains too many cells.");
+  };
+  const pushRow = () => {
+    pushField();
+    rows.push(row);
+    row = [];
+    if (rows.length > 10_000) throw new RangeError("CSV data contains too many rows.");
+  };
+
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (inQuotes) {
+      if (character === '"') {
+        if (text[index + 1] === '"') {
+          field += '"';
+          index++;
+        } else {
+          inQuotes = false;
+          afterQuote = true;
+        }
+      } else if (character === "\r" && text[index + 1] === "\n") {
+        field += "\r\n";
+        index++;
+      } else {
+        field += character;
+      }
+      continue;
+    }
+    if (afterQuote) {
+      if (character === ",") {
+        row.push(field);
+        field = "";
+        fieldStart = true;
+        afterQuote = false;
+        recordStarted = true;
+        if (++cellCount > maxDataNodes) throw new RangeError("CSV data contains too many cells.");
+      } else if (character === "\r" || character === "\n") {
+        pushRow();
+        if (character === "\r" && text[index + 1] === "\n") index++;
+      } else {
+        throw new SyntaxError("Unexpected character after a quoted CSV field.");
+      }
+      continue;
+    }
+    if (fieldStart && character === '"') {
+      inQuotes = true;
+      fieldStart = false;
+      recordStarted = true;
+    } else if (character === ",") {
+      row.push(field);
+      field = "";
+      fieldStart = true;
+      recordStarted = true;
+      if (++cellCount > maxDataNodes) throw new RangeError("CSV data contains too many cells.");
+    } else if (character === "\r" || character === "\n") {
+      pushRow();
+      if (character === "\r" && text[index + 1] === "\n") index++;
+    } else if (character === '"') {
+      throw new SyntaxError("A quote in an unquoted CSV field is invalid.");
+    } else {
+      field += character;
+      fieldStart = false;
+      recordStarted = true;
+    }
+  }
+  if (inQuotes) throw new SyntaxError("Unclosed quoted CSV field.");
+  if (recordStarted || row.length || field.length || afterQuote) pushRow();
+  return rows;
+}
+
+export function importDataAsScheme(text, format) {
+  if (typeof text !== "string" || text.length > maxImportedDataLength) {
+    throw new RangeError("Import data must be text no larger than 1 MB.");
+  }
+  if (format === "json") {
+    let marker = jsonNumberTag;
+    while (text.includes(marker)) marker += "_";
+    const parsed = JSON.parse(replaceJsonNumbers(text, marker), (_key, value) => {
+      if (value && typeof value === "object" && !Array.isArray(value)
+        && Object.keys(value).length === 1 && typeof value[marker] === "string") {
+        return { [jsonNumberSymbol]: value[marker] };
+      }
+      return value;
+    });
+    const result = `'${jsonValueToScheme(parsed, jsonNumberTag, { nodes: 0 })}`;
+    if (result.length > 8_000_000) throw new RangeError("Converted Scheme data is too large.");
+    return result;
+  }
+  if (format === "csv") {
+    const rows = parseCsv(text);
+    const result = `'(${rows.map(row => `(${row.map(quoteSchemeString).join(" ")})`).join(" ")})`;
+    if (result.length > 8_000_000) throw new RangeError("Converted Scheme data is too large.");
+    return result;
+  }
+  throw new TypeError("Choose a JSON or CSV file.");
+}
+
+function schemeStringValue(token) {
+  if (typeof token !== "string" || token[0] !== '"' || token.at(-1) !== '"') {
+    throw new TypeError("Only Scheme strings can be converted to text.");
+  }
+  let result = "";
+  for (let index = 1; index < token.length - 1; index++) {
+    const character = token[index];
+    if (character !== "\\") {
+      result += character;
+      continue;
+    }
+    const escaped = token[++index];
+    switch (escaped) {
+      case "n": result += "\n"; break;
+      case "r": result += "\r"; break;
+      case "t": result += "\t"; break;
+      case "a": result += "\a"; break;
+      case "b": result += "\b"; break;
+      case "0": result += "\0"; break;
+      case '"': result += '"'; break;
+      case "\\": result += "\\"; break;
+      case "x": {
+        const end = token.indexOf(";", index + 1);
+        const digits = token.slice(index + 1, end);
+        if (end < 0 || !/^[0-9a-f]+$/i.test(digits)) throw new TypeError("Invalid Scheme string escape.");
+        const codePoint = Number.parseInt(digits, 16);
+        if (codePoint > 0x10ffff) throw new TypeError("Invalid Scheme string code point.");
+        result += String.fromCodePoint(codePoint);
+        index = end;
+        break;
+      }
+      default:
+        if (escaped === undefined) throw new TypeError("Invalid Scheme string escape.");
+        result += escaped;
+    }
+  }
+  return result;
+}
+
+function rationalToJson(value) {
+  const match = /^(-?\d+)\/(\d+)$/.exec(value);
+  if (!match || value.length > maxJsonNumberDigits * 2) {
+    throw new TypeError("This Scheme rational is too large to export as JSON.");
+  }
+  let numerator = BigInt(match[1]);
+  let denominator = BigInt(match[2]);
+  if (denominator === 0n) throw new TypeError("A zero-denominator rational cannot be exported.");
+  let twos = 0;
+  let fives = 0;
+  while (denominator % 2n === 0n) {
+    denominator /= 2n;
+    twos++;
+  }
+  while (denominator % 5n === 0n) {
+    denominator /= 5n;
+    fives++;
+  }
+  if (denominator !== 1n) throw new TypeError("A repeating Scheme rational cannot be represented losslessly in JSON.");
+  const scale = Math.max(twos, fives);
+  const scaled = numerator * 2n ** BigInt(scale - twos) * 5n ** BigInt(scale - fives);
+  const negative = scaled < 0n;
+  const digits = (negative ? -scaled : scaled).toString().padStart(scale + 1, "0");
+  const integer = scale ? digits.slice(0, -scale) : digits;
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, "") : "";
+  return `${negative ? "-" : ""}${integer}${fraction ? `.${fraction}` : ""}`;
+}
+
+export function exportSchemeResultAsJson(value) {
+  const state = { nodes: 0 };
+  function serialize(item, depth = 0) {
+    if (depth > 64 || ++state.nodes > maxDataNodes) throw new RangeError("Scheme data is too complex to export.");
+    if (typeof item === "string") {
+      if (item === "json-null") return "null";
+      if (item.startsWith('"')) return JSON.stringify(schemeStringValue(item));
+      if (item === "#t") return "true";
+      if (item === "#f") return "false";
+      if (/^-?\d+\/\d+$/.test(item)) return rationalToJson(item);
+      if (schemeJsonNumberPattern.test(item)) return item.endsWith(".") ? `${item}0` : item;
+      throw new TypeError(`Cannot export Scheme symbol or number ${item} as JSON.`);
+    }
+    if (!Array.isArray(item)) throw new TypeError("Only lists and JSON-compatible values can be exported.");
+    if (item[0] === "json-array") {
+      return `[${item.slice(1).map(child => serialize(child, depth + 1)).join(",")}]`;
+    }
+    if (item[0] === "json-object") {
+      const keys = new Set();
+      const members = item.slice(1).map(entry => {
+        if (!Array.isArray(entry) || entry.length !== 2) throw new TypeError("A json-object entry must contain a key and value.");
+        const key = schemeStringValue(entry[0]);
+        if (keys.has(key)) throw new TypeError(`Duplicate JSON object key: ${key}`);
+        keys.add(key);
+        return `${JSON.stringify(key)}:${serialize(entry[1], depth + 1)}`;
+      });
+      return `{${members.join(",")}}`;
+    }
+    return `[${item.map(child => serialize(child, depth + 1)).join(",")}]`;
+  }
+  return serialize(value, 0);
+}
+
+export function exportSchemeTableAsCsv(value) {
+  if (!isTable(value)) throw new TypeError("CSV export requires a non-empty rectangular list of Scheme strings.");
+  const rows = value.map(row => row.map(cell => {
+    const text = schemeStringValue(cell);
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  }).join(","));
+  return rows.join("\r\n");
+}
+
 export function formatIndentation(text) {
   const analysis = analyzeScheme(text);
   const lines = text.split("\n");

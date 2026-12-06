@@ -41,7 +41,7 @@ app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, Can
         (sessionId, session) = store.GetOrCreate(request.SessionId);
     }
     var evalResult = await session.EvalAsync(request.Code, request.IsFile, cancellationToken, request.FileName, request.OperationId);
-    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource, evalResult.Metrics));
+    return Results.Ok(new EvalResponse(sessionId, evalResult.Result, evalResult.Output, evalResult.Error, evalResult.Pause, evalResult.ErrorSource, evalResult.Metrics, evalResult.Profile));
 }).WithName("Evaluate").WithSummary("Evaluate Scheme code or a REPL command");
 
 app.MapPost("/api/stop", (StopRequest request, LispSessionStore store) =>
@@ -111,10 +111,10 @@ internal sealed record StopRequest(string SessionId, string OperationId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
-internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
+internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null, FunctionProfileReport? Profile = null);
 internal sealed record RunMetrics(double ElapsedMs, long ProcessAllocatedBytes);
 internal sealed record DebugPause(string OperationId, string Procedure, string Expression, string? Source, string[] Locals, string[] Backtrace, long TimeoutMs);
-internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null);
+internal sealed record SessionResult(string? Result = null, string? Output = null, string? Error = null, DebugPause? Pause = null, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null, FunctionProfileReport? Profile = null);
 internal sealed record DebugState(string State, DebugPause? Pause, SessionResult? Result, bool TimedOut, string? OperationId = null);
 
 /// <summary>Immutable documentation from a fresh web-profile interpreter, independent of user sessions.</summary>
@@ -193,11 +193,13 @@ internal sealed class LispSession
             object? value = null;
             string? error = null;
             SourceSpan? errorSource = null;
+            bool captureProfile = false;
             var allocationStart = GC.GetTotalAllocatedBytes();
             var timer = Stopwatch.StartNew();
             try
             {
                 var command = code.Trim().Split([' ', '\t', '\r', '\n'], 2)[0].ToLowerInvariant();
+                captureProfile = !isFile && command == ":profile" && code.Trim().Length > ":profile".Length;
                 if (!isFile && command == ":load")
                     throw new InvalidOperationException("Use :load in the browser to choose a local file.");
                 if (!isFile && command is (":quit" or ":exit"))
@@ -229,7 +231,9 @@ internal sealed class LispSession
                 _host.EvalWithoutDebugger("(set! *OUTPUT* '())", "<web-setup>");
             }
             var combined = string.Concat(output, diagnostics);
-            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error, ErrorSource: errorSource, Metrics: metrics);
+            result = new SessionResult(value is null ? null : Util.Dump(value), string.IsNullOrEmpty(combined) ? null : combined, error,
+                ErrorSource: errorSource, Metrics: metrics,
+                Profile: captureProfile && error == null ? _host.GetFunctionProfileReport() : null);
         }
         catch (Exception ex)
         {

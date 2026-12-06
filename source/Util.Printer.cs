@@ -273,7 +273,7 @@ public static partial class Util
         return exp switch
         {
             _ when Pair.IsNull(exp) => "()",
-            string s => quoteStrings ? $"\"{s}\"" : s,
+            string s => quoteStrings ? QuoteString(s) : s,
             bool b => b ? "#t" : "#f",
             char c => $"#\\{c}",
             int i => NumberToString(i),
@@ -286,6 +286,32 @@ public static partial class Util
             ICollection => FormatCollection(exp, quoteStrings),
             _ => exp?.ToString() ?? "()",
         };
+    }
+
+    private static string QuoteString(string value)
+    {
+        var result = new StringBuilder(value.Length + 2).Append('"');
+        foreach (char character in value)
+        {
+            switch (character)
+            {
+                case '\\': result.Append("\\\\"); break;
+                case '"': result.Append("\\\""); break;
+                case '\n': result.Append("\\n"); break;
+                case '\r': result.Append("\\r"); break;
+                case '\t': result.Append("\\t"); break;
+                case '\0': result.Append("\\0"); break;
+                case '\a': result.Append("\\a"); break;
+                case '\b': result.Append("\\b"); break;
+                default:
+                    if (char.IsControl(character))
+                        result.Append("\\x").Append(((int)character).ToString("x")).Append(';');
+                    else
+                        result.Append(character);
+                    break;
+            }
+        }
+        return result.Append('"').ToString();
     }
 
     private static string FormatCollection(object? exp, bool quoteStrings)

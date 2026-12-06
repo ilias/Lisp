@@ -98,6 +98,13 @@ tab and asks for confirmation before discarding nonempty buffers.
 A dot indicates that either buffer differs from its last opened or downloaded content;
 downloading does not guarantee that the browser saved the file. All editor tabs share the same
 interpreter session. Switching tabs is disabled during an evaluation.
+**Import JSON/CSV** inserts quoted data at the caret without evaluating it. JSON
+objects and arrays become tagged `json-object` and `json-array` lists, JSON null
+becomes `json-null`, and booleans and strings keep their types. JSON numbers
+become exact Scheme integers or rationals (negative zero remains inexact).
+CSV rows become lists of strings. Imports are limited to 1 MB, with numeric
+tokens capped at 4,096 digits; CSV uses strict comma/quote parsing and preserves
+embedded newlines.
 **Settings** also offers opt-in draft recovery for all editor tabs in the current browser tab.
 Drafts are kept in browser session storage, which survives refresh but normally ends
 when the tab closes; duplicated tabs may start with a copy. **Clear saved drafts**
@@ -171,17 +178,23 @@ in console output. A result of the following form offers **Show drawing**:
 ```
 
 Coordinates are pixels; colors use six-digit hex strings. Canvas dimensions are
-1–2,048 pixels, with at most 256 drawing commands. The original Scheme result
-remains available as text.
+1–2,048 pixels, with at most 256 drawing commands. **Edit drawing** opens a
+shape editor: choose a shape and click the canvas to add it, then export Scheme
+data or PNG, or insert the Scheme data into the active editor.
+List results include JSON export; tagged JSON imports can be exported back with
+their data types. Finite-decimal rationals are supported; repeating rationals,
+symbols, and other unsupported values are rejected instead of being coerced.
+CSV export is offered only for rectangular tables of strings.
 
 Each run shows server elapsed time, approximate process-wide allocated bytes
 (which can include other sessions), and browser request time including network
 overhead. Server elapsed time includes any debugger pause. **Compare editors**
 runs both buffers once, sequentially in the current session, after confirmation:
 their side effects persist and can affect later results. **Profile expression**
-executes the selected expression once using `:profile`; the existing profiler
-reports runtime and fallback statistics, not per-function timings. **Session
-stats** runs `:stats`.
+executes the selected expression once using `:profile`, then shows a bounded
+function call tree with inclusive timings and call counts. The tree can be
+downloaded as JSON; child and parent times overlap, and primitive operations are
+included in their enclosing procedure's time. **Session stats** runs `:stats`.
 
 The generated CodeMirror bundle and its license are included for offline use.
 To update it after changing the pinned dependencies, run `npm ci` followed by

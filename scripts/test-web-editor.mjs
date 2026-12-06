@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
-import { completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+import { completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
 
 test("limits total console lines across entries, prioritizing recent entries", () => {
   const texts = ["old\nentry", "first\r\nsecond\rthird\nfourth", "new\n"];
@@ -170,6 +170,40 @@ test("validates bounded canvas data before rendering", () => {
   assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (circle 1 2 -1 "#ffffff"))')), null);
   assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (rect 0 0 2 2 "red"))')), null);
   assert.equal(parseCanvasResult(parseListResult('(canvas 10 10 (line () 1 2 3 "#000000"))')), null);
+});
+
+test("imports typed JSON as quoted Scheme data without rounding numeric literals", () => {
+  const json = String.raw`{"name":"A\nB \"quoted\"","items":[1,9007199254740993,true,null,{"n":1.25e+2}]}`;
+  const scheme = importDataAsScheme(json, "json");
+  assert.equal(scheme, String.raw`'(json-object ("name" "A\nB \"quoted\"") ("items" (json-array 1 9007199254740993 #t json-null (json-object ("n" 125)))))`);
+  assert.equal(exportSchemeResultAsJson(parseListResult(scheme.slice(1))),
+    String.raw`{"name":"A\nB \"quoted\"","items":[1,9007199254740993,true,null,{"n":125}]}`);
+  assert.equal(importDataAsScheme('{"__lisp_json_number__":"keep"}', "json"),
+    String.raw`'(json-object ("__lisp_json_number__" "keep"))`);
+  assert.equal(importDataAsScheme("0.125", "json"), "'1/8");
+  assert.equal(importDataAsScheme("-0", "json"), "'-0.");
+  assert.throws(() => importDataAsScheme("1e-4097", "json"));
+  assert.throws(() => importDataAsScheme('{"value":NaN}', "json"));
+  assert.throws(() => importDataAsScheme("1", "xml"));
+});
+
+test("imports CSV with escaped quotes and embedded newlines as string tables", () => {
+  const csv = 'name,notes\r\nAlice,"quote ""yes"", line 1\nline 2"\r\n';
+  const scheme = importDataAsScheme(csv, "csv");
+  const table = parseListResult(scheme.slice(1));
+  assert.deepEqual(table, [['"name"', '"notes"'], ['"Alice"', '"quote \\"yes\\", line 1\\nline 2"']]);
+  assert.equal(exportSchemeTableAsCsv(table), 'name,notes\r\nAlice,"quote ""yes"", line 1\nline 2"');
+  assert.throws(() => importDataAsScheme('"unclosed', "csv"));
+  assert.throws(() => importDataAsScheme('a"b', "csv"));
+});
+
+test("rejects lossy JSON and CSV exports", () => {
+  assert.throws(() => exportSchemeResultAsJson(parseListResult("(symbol)")));
+  assert.equal(exportSchemeResultAsJson(parseListResult("(1/2)")), "0.5");
+  assert.equal(exportSchemeResultAsJson(parseListResult("(1/8)")), "0.125");
+  assert.equal(exportSchemeResultAsJson(parseListResult("(-0.)")), "-0.0");
+  assert.throws(() => exportSchemeResultAsJson(parseListResult("(1/3)")));
+  assert.throws(() => exportSchemeTableAsCsv(parseListResult('((1 "text"))')));
 });
 
 test("handles ANSI color resets and bold without retaining escape sequences", () => {
