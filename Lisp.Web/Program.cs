@@ -97,10 +97,123 @@ app.MapPost("/api/symbols", (ResetRequest request, LispSessionStore store) =>
         : Results.Ok(new { symbols });
 }).WithName("GetSymbols").WithSummary("List bindings in an idle session");
 
-app.MapGet("/api/library", (LibraryCatalog catalog) => Results.Ok(new { entries = catalog.Entries }))
-    .WithName("GetLibrary").WithSummary("List the web profile's startup procedures, primitives, and macros");
+app.MapPost("/api/complete", (CompletionRequest request, LispSessionStore store) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Prefix))
+        return Results.BadRequest(new { error = "prefix is required" });
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.NotFound(new { error = "session not found" });
+    
+    var completions = session.GetCompletions(request.Prefix);
+    return completions is null
+        ? Results.Conflict(new { error = "session is evaluating" })
+        : Results.Ok(new CompletionResponse(completions));
+}).WithName("GetCompletions").WithSummary("Get code completion suggestions for a prefix");
+
+app.MapPost("/api/errors/suggest", (ErrorSuggestionRequest request, LispSessionStore store) =>
+{
+    if (string.IsNullOrWhiteSpace(request.ErrorMessage))
+        return Results.BadRequest(new { error = "errorMessage is required" });
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.NotFound(new { error = "session not found" });
+    
+    var suggestions = session.GetErrorSuggestions(request.ErrorMessage);
+    return Results.Ok(new ErrorSuggestionResponse(suggestions));
+}).WithName("GetErrorSuggestions").WithSummary("Get helpful suggestions for fixing an error");
+
+app.MapGet("/api/library", (LibraryCatalog catalog, string? category = null, string? search = null) =>
+{
+    var entries = catalog.Entries;
+    
+    // Filter by category if provided
+    if (!string.IsNullOrWhiteSpace(category))
+        entries = entries.Where(e => e.Category.Equals(category, StringComparison.OrdinalIgnoreCase)).ToArray();
+    
+    // Filter by search term if provided
+    if (!string.IsNullOrWhiteSpace(search))
+    {
+        var searchLower = search.ToLowerInvariant();
+        entries = entries.Where(e =>
+            e.Name.Contains(searchLower, StringComparison.OrdinalIgnoreCase) ||
+            e.Documentation.Contains(searchLower, StringComparison.OrdinalIgnoreCase)
+        ).ToArray();
+    }
+    
+    return Results.Ok(new { 
+        entries,
+        categories = catalog.Entries.Select(e => e.Category).Distinct(StringComparer.Ordinal).Order().ToArray(),
+        total = entries.Length
+    });
+})
+.WithName("GetLibrary").WithSummary("List and filter library entries by category or search term");
+
+app.MapGet("/api/library/categories", (LibraryCatalog catalog) =>
+{
+    var categories = catalog.Entries
+        .GroupBy(e => e.Category)
+        .OrderBy(g => g.Key)
+        .Select(g => new { name = g.Key, count = g.Count() })
+        .ToArray();
+    return Results.Ok(new { categories });
+})
+.WithName("GetLibraryCategories").WithSummary("Get available library categories with counts");
+
+app.MapPost("/api/profile/analyze", (ProfileAnalysisRequest request) =>
+{
+    if (request.Profile == null)
+        return Results.BadRequest(new { error = "profile is required" });
+    
+    var analysis = AnalyzeProfile(request.Profile);
+    return Results.Ok(analysis);
+})
+.WithName("AnalyzeProfile").WithSummary("Analyze a function profile to find hot spots and performance insights");
 
 app.Run();
+
+/// <summary>Analyze a function profile to identify performance hotspots.</summary>
+static ProfileAnalysis AnalyzeProfile(FunctionProfileReport profile)
+{
+    var hotspots = new List<ProfileHotspot>();
+    var coldFunctions = new List<string>();
+    var totalTime = profile.Functions.Sum(f => f.InclusiveMs);
+    var functionCount = 0;
+    
+    // Flatten the tree to find all functions
+    var allFunctions = new List<FunctionProfileSnapshot>();
+    var queue = new Queue<FunctionProfileSnapshot>(profile.Functions);
+    while (queue.Count > 0)
+    {
+        var func = queue.Dequeue();
+        allFunctions.Add(func);
+        functionCount++;
+        foreach (var child in func.Children)
+            queue.Enqueue(child);
+    }
+    
+    // Find hotspots (functions consuming >5% of time)
+    var hotspotThreshold = totalTime * 0.05;
+    foreach (var func in allFunctions.OrderByDescending(f => f.InclusiveMs))
+    {
+        if (func.InclusiveMs >= hotspotThreshold)
+        {
+            var timePercentage = totalTime > 0 ? (func.InclusiveMs / totalTime) * 100 : 0;
+            var avgTimeMs = func.Calls > 0 ? func.InclusiveMs / func.Calls : 0;
+            hotspots.Add(new ProfileHotspot(func.Name, timePercentage, func.Calls, avgTimeMs));
+        }
+        else if (func.Calls > 100 && func.InclusiveMs < totalTime * 0.001)
+        {
+            // Cold functions: called frequently but consume little time
+            coldFunctions.Add(func.Name);
+        }
+    }
+    
+    return new ProfileAnalysis(
+        hotspots.OrderByDescending(h => h.TimePercentage).ToArray(),
+        totalTime,
+        functionCount,
+        coldFunctions.Distinct().Take(10).ToArray()
+    );
+}
 
 /// <summary>Request payload for evaluating a Scheme expression in a browser session.</summary>
 internal sealed record EvalRequest(string? SessionId, string Code, bool IsFile = false, string? FileName = null, string? OperationId = null);
@@ -110,6 +223,29 @@ internal sealed record ResetRequest(string? SessionId);
 internal sealed record StopRequest(string SessionId, string OperationId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
+/// <summary>Request for code completion suggestions.</summary>
+internal sealed record CompletionRequest(string? SessionId, string Prefix);
+/// <summary>A single completion item with documentation and metadata.</summary>
+internal sealed record CompletionItem(string Label, string Kind, string? Detail = null, string? Documentation = null, int SortIndex = 0);
+/// <summary>Request for error suggestions based on an error message.</summary>
+internal sealed record ErrorSuggestionRequest(string? SessionId, string ErrorMessage);
+/// <summary>A single error suggestion with explanation.</summary>
+internal sealed record ErrorSuggestion(string Suggestion, string Explanation, double Confidence);
+/// <summary>Response payload with error suggestions.</summary>
+internal sealed record ErrorSuggestionResponse(IReadOnlyList<ErrorSuggestion> Suggestions);
+/// <summary>Response payload with completion suggestions.</summary>
+internal sealed record CompletionResponse(CompletionItem[] Items);
+/// <summary>Request to analyze a profile for hot spots and insights.</summary>
+internal sealed record ProfileAnalysisRequest(FunctionProfileReport? Profile);
+/// <summary>Analysis result for performance hotspots.</summary>
+internal sealed record ProfileHotspot(string Name, double TimePercentage, long Calls, double AvgTimeMs);
+/// <summary>Profiling analysis response.</summary>
+internal sealed record ProfileAnalysis(
+    ProfileHotspot[] Hotspots,
+    double TotalTimeMs,
+    int FunctionCount,
+    string[] ColdFunctions
+);
 /// <summary>Response payload with the evaluation result, captured stdout, and any error.</summary>
 internal sealed record EvalResponse(string SessionId, string? Result, string? Output, string? Error, DebugPause? Pause, SourceSpan? ErrorSource = null, RunMetrics? Metrics = null, FunctionProfileReport? Profile = null);
 internal sealed record RunMetrics(double ElapsedMs, long ProcessAllocatedBytes);
@@ -422,6 +558,262 @@ internal sealed class LispSession
                 .Take(4096)
                 .ToArray();
         }
+    }
+
+    /// <summary>Get code completion suggestions for a given prefix.</summary>
+    public CompletionItem[]? GetCompletions(string prefix)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return null; // Don't offer completions during evaluation
+            
+            var items = new List<CompletionItem>();
+            var env = _host.Program.InitEnv;
+            var prefixLower = prefix.ToLowerInvariant();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            
+            // Walk the environment chain, collecting all matching symbols
+            var visited = new HashSet<Env>(ReferenceEqualityComparer.Instance);
+            while (env != null && visited.Add(env))
+            {
+                foreach (var (sym, value) in env.table)
+                {
+                    var name = sym.ToString()!;
+                    if (string.IsNullOrEmpty(name))
+                        continue;
+                    
+                    // Check if name matches prefix (case-insensitive)
+                    if (!name.StartsWith(prefixLower, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    
+                    // Skip duplicates
+                    if (!seen.Add(name))
+                        continue;
+                    
+                    var (kind, detail) = GetCompletionKind(name, value);
+                    var doc = GetCompletionDocumentation(name, value);
+                    items.Add(new CompletionItem(name, kind, detail, doc, seen.Count));
+                }
+                
+                // Move to parent environment
+                env = env is LocalEnvironment le 
+                    ? typeof(LocalEnvironment).GetField("env", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(le) as Env
+                    : null;
+            }
+            
+            // Sort: exact matches first, then by length, then alphabetically
+            var sorted = items
+                .OrderByDescending(x => x.Label == prefix ? 1 : 0)  // Exact matches first
+                .ThenBy(x => x.Label.Length)
+                .ThenBy(x => x.Label, StringComparer.Ordinal)
+                .Take(50)
+                .ToArray();
+            
+            return sorted.Length == 0 ? null : sorted;
+        }
+    }
+
+    private static (string kind, string? detail) GetCompletionKind(string name, object value)
+    {
+        // Check if this is a macro in the current context
+        var context = InterpreterContext.Current;
+        if (context?.Macros.TryGetValue(Symbol.Create(name), out _) ?? false)
+            return ("Keyword", null);
+        
+        return value switch
+        {
+            VmClosure vc => ("Function", $"({name} ...)"),
+            Closure c => ("Function", c.arity switch
+            {
+                < 0 => $"({name} . args)",
+                0 => $"({name})",
+                1 => $"({name} x)",
+                2 => $"({name} x y)",
+                3 => $"({name} x y z)",
+                _ => $"({name} {string.Join(" ", Enumerable.Range(1, c.arity).Select(i => $"arg{i}"))})",
+            }),
+            _ => ("Variable", null)
+        };
+    }
+
+    /// <summary>Get helpful suggestions for fixing an error.</summary>
+    public IReadOnlyList<ErrorSuggestion> GetErrorSuggestions(string errorMessage)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            var suggestions = new List<ErrorSuggestion>();
+            
+            // Undefined variable/procedure detection
+            if (errorMessage.Contains("undefined", StringComparison.OrdinalIgnoreCase))
+            {
+                // Try to extract the undefined name from the error
+                var match = System.Text.RegularExpressions.Regex.Match(errorMessage, @"'(\w+)'");
+                if (match.Success)
+                {
+                    var undefinedName = match.Groups[1].Value;
+                    var closeSuggestions = GetCloseMatches(undefinedName, 3);
+                    
+                    foreach (var (name, similarity) in closeSuggestions)
+                    {
+                        suggestions.Add(new ErrorSuggestion(
+                            $"Did you mean '{name}'?",
+                            $"The name '{name}' is defined in the current environment and may be what you intended.",
+                            similarity
+                        ));
+                    }
+                }
+            }
+            
+            // Arity mismatch detection
+            if (errorMessage.Contains("arity", StringComparison.OrdinalIgnoreCase))
+            {
+                suggestions.Add(new ErrorSuggestion(
+                    "Check the number of arguments",
+                    "Make sure you're passing the correct number of arguments to the procedure. Use (help <procedure>) for details.",
+                    0.9
+                ));
+            }
+            
+            // Type mismatch detection
+            if (errorMessage.Contains("type", StringComparison.OrdinalIgnoreCase))
+            {
+                suggestions.Add(new ErrorSuggestion(
+                    "Verify argument types",
+                    "This error often occurs when passing the wrong type of value. Check the documentation for expected types.",
+                    0.8
+                ));
+            }
+            
+            // Unclosed parenthesis/bracket
+            if (errorMessage.Contains("unexpected end", StringComparison.OrdinalIgnoreCase) ||
+                errorMessage.Contains("eof", StringComparison.OrdinalIgnoreCase))
+            {
+                suggestions.Add(new ErrorSuggestion(
+                    "Check for unclosed parentheses",
+                    "Make sure all opening parentheses and brackets have matching closing ones.",
+                    0.95
+                ));
+            }
+            
+            // Generic suggestion if no specific ones apply
+            if (suggestions.Count == 0)
+            {
+                suggestions.Add(new ErrorSuggestion(
+                    "Review the syntax",
+                    "Check your code syntax and ensure all names are defined and properly spelled.",
+                    0.5
+                ));
+            }
+            
+            return suggestions.OrderByDescending(s => s.Confidence).ToList();
+        }
+    }
+    
+    /// <summary>Find similar symbol names in the environment using string similarity.</summary>
+    private List<(string Name, double Similarity)> GetCloseMatches(string name, int maxMatches)
+    {
+        var matches = new List<(string Name, double Similarity)>();
+        var env = _host.Program.InitEnv;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var visited = new HashSet<Env>(ReferenceEqualityComparer.Instance);
+        
+        while (env != null && visited.Add(env))
+        {
+            foreach (var (sym, _) in env.table)
+            {
+                var symbolName = sym.ToString();
+                if (string.IsNullOrEmpty(symbolName) || !seen.Add(symbolName))
+                    continue;
+                
+                double similarity = CalculateSimilarity(name, symbolName);
+                if (similarity > 0.6)  // Only suggest if similarity is decent
+                    matches.Add((symbolName, similarity));
+            }
+            
+            env = env is LocalEnvironment le 
+                ? typeof(LocalEnvironment).GetField("env", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(le) as Env
+                : null;
+        }
+        
+        return matches
+            .OrderByDescending(x => x.Similarity)
+            .Take(maxMatches)
+            .ToList();
+    }
+    
+    /// <summary>Calculate string similarity using Levenshtein-like approach (simple version).</summary>
+    private static double CalculateSimilarity(string a, string b)
+    {
+        // Simple similarity: based on common prefix and edit distance
+        int commonPrefix = 0;
+        for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
+        {
+            if (char.ToLowerInvariant(a[i]) == char.ToLowerInvariant(b[i]))
+                commonPrefix++;
+            else
+                break;
+        }
+        
+        // If no common prefix, do a basic Levenshtein distance check
+        if (commonPrefix == 0)
+        {
+            int distance = LevenshteinDistance(a.ToLowerInvariant(), b.ToLowerInvariant());
+            int maxLength = Math.Max(a.Length, b.Length);
+            return 1.0 - (double)distance / maxLength;
+        }
+        
+        return (double)commonPrefix / Math.Max(a.Length, b.Length);
+    }
+    
+    /// <summary>Compute Levenshtein edit distance between two strings.</summary>
+    private static int LevenshteinDistance(string a, string b)
+    {
+        int[,] dp = new int[a.Length + 1, b.Length + 1];
+        
+        for (int i = 0; i <= a.Length; i++)
+            dp[i, 0] = i;
+        for (int j = 0; j <= b.Length; j++)
+            dp[0, j] = j;
+        
+        for (int i = 1; i <= a.Length; i++)
+        {
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                dp[i, j] = Math.Min(
+                    Math.Min(dp[i - 1, j] + 1, dp[i, j - 1] + 1),
+                    dp[i - 1, j - 1] + cost
+                );
+            }
+        }
+        
+        return dp[a.Length, b.Length];
+    }
+
+    private static string? GetCompletionDocumentation(string name, object value)
+    {
+        // Try to get docstring from (doc name) or return type/value info
+        if (value is Closure { rawBody: Pair body })
+        {
+            // Check if first element of body is a string (docstring)
+            if (body.car is string docString && !string.IsNullOrEmpty(docString))
+                return docString;
+        }
+        
+        // For now, just provide type information
+        var context = InterpreterContext.Current;
+        if (context?.Macros.TryGetValue(Symbol.Create(name), out _) ?? false)
+            return "Syntax macro";
+        
+        return value switch
+        {
+            VmClosure _ => "Compiled procedure",
+            Closure c => $"Procedure with arity {c.arity}",
+            _ => $"{value?.GetType().Name ?? "unknown"}"
+        };
     }
 
     internal LibraryEntry[] GetLibraryEntries()

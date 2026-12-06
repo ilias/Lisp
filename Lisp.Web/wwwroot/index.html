@@ -971,6 +971,29 @@ displayed text, including a truncation notice when applicable.`;
       libraryInsert.disabled = true;
       libraryStatus.textContent = "Loading library…";
       try {
+        // Fetch categories first to populate the dropdown
+        const catResponse = await fetch("/api/library/categories");
+        if (!catResponse.ok) throw new Error(`HTTP ${catResponse.status}`);
+        const catData = await catResponse.json();
+        if (request !== libraryRequest || !libraryDialog.open) return;
+        
+        // Update category dropdown with actual categories from server
+        const currentCategory = libraryCategory.value;
+        libraryCategory.replaceChildren();
+        const allOption = document.createElement("option");
+        allOption.value = "";
+        allOption.textContent = "All categories";
+        libraryCategory.appendChild(allOption);
+        
+        for (const cat of catData.categories) {
+          const option = document.createElement("option");
+          option.value = cat.name;
+          option.textContent = `${cat.name} (${cat.count})`;
+          libraryCategory.appendChild(option);
+        }
+        libraryCategory.value = currentCategory;
+        
+        // Load all library entries
         const response = await fetch("/api/library");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
@@ -2546,6 +2569,45 @@ displayed text, including a truncation notice when applicable.`;
         } else if (data.error) {
           const entry = append("error", "Error", data.error);
           showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor, data.error);
+          
+          // Fetch and display error suggestions
+          if (sessionId && data.error) {
+            try {
+              const suggestResponse = await post("/api/errors/suggest", { sessionId, errorMessage: data.error });
+              if (suggestResponse?.suggestions && suggestResponse.suggestions.length > 0) {
+                const suggestionsDiv = document.createElement("div");
+                suggestionsDiv.className = "error-suggestions";
+                suggestionsDiv.style.marginTop = "0.5rem";
+                suggestionsDiv.style.paddingLeft = "1rem";
+                
+                for (const suggestion of suggestResponse.suggestions) {
+                  const item = document.createElement("div");
+                  item.style.marginBottom = "0.3rem";
+                  item.style.fontSize = "0.85rem";
+                  item.style.color = "var(--muted)";
+                  
+                  const suggestion_text = document.createElement("strong");
+                  suggestion_text.textContent = "💡 " + suggestion.suggestion;
+                  item.appendChild(suggestion_text);
+                  
+                  if (suggestion.explanation) {
+                    const expl = document.createElement("div");
+                    expl.style.marginTop = "0.2rem";
+                    expl.style.marginLeft = "1.2rem";
+                    expl.textContent = suggestion.explanation;
+                    item.appendChild(expl);
+                  }
+                  
+                  suggestionsDiv.appendChild(item);
+                }
+                
+                entry.appendChild(suggestionsDiv);
+              }
+            } catch (err) {
+              // Silently fail - error suggestions are nice to have but not critical
+            }
+          }
+          
           if (editorOffset !== null && data.errorSource?.sourceName === "<web>"
             && sourceSnapshot.slice(editorOffset, editorOffset + expr.length) === expr) {
             const jump = document.createElement("button");
@@ -2677,7 +2739,7 @@ displayed text, including a truncation notice when applicable.`;
       append("output", "Runtime", `${metrics.elapsedMs.toFixed(3)} ms server elapsed; ${metrics.processAllocatedBytes.toLocaleString()} process-wide allocated bytes (approximate)`);
     }
 
-    function appendFunctionProfile(report) {
+    async function appendFunctionProfile(report) {
       const entry = document.createElement("div");
       entry.className = "entry output profile-output";
       const heading = document.createElement("span");
@@ -2698,6 +2760,7 @@ displayed text, including a truncation notice when applicable.`;
         }
       });
       controls.append(exportButton);
+      
       const tree = document.createElement("div");
       tree.className = "profile-tree";
       const rootTime = report.functions.reduce((total, node) => total + node.inclusiveMs, 0);
@@ -2732,8 +2795,85 @@ displayed text, including a truncation notice when applicable.`;
         notice.textContent = "Profile tree truncated at its collection limit.";
         tree.append(notice);
       }
+      
       entry.append(heading, controls, tree);
       (activeConsoleRun ?? log).append(entry);
+      
+      // Try to fetch and display profile analysis
+      try {
+        const response = await post("/api/profile/analyze", { profile: report });
+        if (response && response.hotspots && response.hotspots.length > 0) {
+          const analysisDiv = document.createElement("div");
+          analysisDiv.className = "entry output profile-output";
+          
+          const analysisHeading = document.createElement("span");
+          analysisHeading.className = "entry-label";
+          analysisHeading.textContent = "Profile Analysis";
+          analysisDiv.appendChild(analysisHeading);
+          
+          const analysisList = document.createElement("div");
+          analysisList.className = "profile-tree";
+          analysisList.style.marginTop = "0.5rem";
+          
+          // Show hotspots
+          const hotspotHeader = document.createElement("div");
+          hotspotHeader.style.marginBottom = "0.5rem";
+          hotspotHeader.style.fontWeight = "bold";
+          hotspotHeader.style.color = "var(--accent)";
+          hotspotHeader.textContent = `🔥 Hotspots (Total time: ${response.totalTimeMs.toFixed(1)}ms)`;
+          analysisList.appendChild(hotspotHeader);
+          
+          for (const hotspot of response.hotspots.slice(0, 5)) {
+            const item = document.createElement("div");
+            item.className = "profile-row";
+            
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "profile-name";
+            nameSpan.textContent = hotspot.name;
+            nameSpan.title = hotspot.name;
+            
+            const track = document.createElement("span");
+            track.className = "profile-bar-track";
+            const bar = document.createElement("span");
+            bar.className = "profile-bar";
+            bar.style.width = `${hotspot.timePercentage}%`;
+            track.append(bar);
+            
+            const metaSpan = document.createElement("span");
+            metaSpan.className = "profile-meta";
+            metaSpan.textContent = `${hotspot.timePercentage.toFixed(1)}% · ${hotspot.calls} calls · ${hotspot.avgTimeMs.toFixed(3)}ms avg`;
+            
+            item.append(nameSpan, track, metaSpan);
+            analysisList.appendChild(item);
+          }
+          
+          if (response.coldFunctions && response.coldFunctions.length > 0) {
+            const coldHeader = document.createElement("div");
+            coldHeader.style.marginTop = "0.8rem";
+            coldHeader.style.marginBottom = "0.3rem";
+            coldHeader.style.fontWeight = "bold";
+            coldHeader.style.color = "var(--muted)";
+            coldHeader.textContent = "❄️ Cold functions (high call count, low time)";
+            analysisList.appendChild(coldHeader);
+            
+            const coldList = document.createElement("div");
+            coldList.style.paddingLeft = "1rem";
+            coldList.style.fontSize = "0.85rem";
+            for (const func of response.coldFunctions) {
+              const item = document.createElement("div");
+              item.textContent = func;
+              item.style.color = "var(--muted)";
+              coldList.appendChild(item);
+            }
+            analysisList.appendChild(coldList);
+          }
+          
+          analysisDiv.appendChild(analysisList);
+          (activeConsoleRun ?? log).append(analysisDiv);
+        }
+      } catch (error) {
+        // Silently fail - analysis is nice to have but not critical
+      }
     }
 
     compareCode.addEventListener("click", async () => {
@@ -3055,27 +3195,81 @@ displayed text, including a truncation notice when applicable.`;
       editor.setRangeText(value, start, end, "end");
       editorChanged(editor);
     }
-    function updateSuggestions(editor) {
+    async function updateSuggestions(editor) {
       const caret = editor.selectionStart;
       const prefix = /[^\s()[\]";'`,]*$/.exec(editor.value.slice(0, caret))[0];
-      const allMatches = editor.selectionEnd === caret ? completionMatches(editor.value, caret, [...symbolNames], completionUsage) : [];
+      
+      if (editor.selectionEnd !== caret || !prefix) {
+        hideSuggestions();
+        return 0;
+      }
+      
+      let allMatches = [];
+      
+      // Try to fetch from API if session is active
+      if (sessionId && !busy) {
+        try {
+          const response = await post("/api/complete", { sessionId, prefix });
+          if (response.items && Array.isArray(response.items)) {
+            // Format API completions with descriptive text
+            allMatches = response.items.map(item => ({
+              label: item.label,
+              kind: item.kind,
+              detail: item.detail,
+              text: item.label
+            }));
+          }
+        } catch (error) {
+          // Fall back to static completions if API fails
+          allMatches = completionMatches(editor.value, caret, [...symbolNames], completionUsage).map(label => ({
+            label, kind: "Variable", text: label
+          }));
+        }
+      } else {
+        // Use static completions when no session
+        allMatches = completionMatches(editor.value, caret, [...symbolNames], completionUsage).map(label => ({
+          label, kind: "Variable", text: label
+        }));
+      }
+      
       const matches = allMatches.slice(0, 30);
       hideSuggestions();
       completion.replaceChildren();
       if (!matches.length) return 0;
+      
       for (const [index, match] of matches.entries()) {
-        const option = new Option(match, match);
+        const option = new Option(match.text, match.text);
         option.id = `completion-option-${index}`;
+        // Store metadata for display
+        option.dataset.kind = match.kind;
+        option.dataset.detail = match.detail || "";
         completion.add(option);
       }
+      
       completion.selectedIndex = 0;
       completionContext = { editor, start: caret - prefix.length, end: caret, prefix };
       completion.hidden = false;
       completionDoc.hidden = false;
       editor.setAttribute("aria-activedescendant", completion.options[0].id);
+      
+      // Update the displayed option text to include kind and detail
+      updateCompletionDisplay();
       positionSuggestions(editor, caret);
       return matches.length;
     }
+    
+    function updateCompletionDisplay() {
+      if (completion.selectedIndex >= 0 && completion.selectedIndex < completion.options.length) {
+        const option = completion.options[completion.selectedIndex];
+        const kind = option.dataset.kind;
+        const detail = option.dataset.detail;
+        let displayText = option.text;
+        if (kind) displayText += ` [${kind}]`;
+        if (detail) displayText += ` ${detail}`;
+        option.textContent = displayText;
+      }
+    }
+    
     for (const editor of [code, secondaryCode]) {
       editor.addEventListener("input", () => updateSuggestions(editor));
       editor.addEventListener("scroll", () => {
