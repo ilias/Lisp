@@ -1,0 +1,219 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                     AUTOCOMPLETE SYSTEM - QUICK REFERENCE                 ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ SYSTEM FLOW                                                               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. USER TYPES          2. FRONTEND               3. BACKEND               4. FRONTEND
+   "defi"                 Extracts                  Finds                     Displays
+                          prefix                   matches
+
+   ↓                      ↓                        ↓                        ↓
+   
+   Code                 updateSuggestions()      GetCompletions()         Show dropdown
+   editor               └─ Regex: "defi"        └─ Walk env chain        ├─ define
+                        └─ POST /api/complete   └─ Filter prefix         ├─ define-macro
+                                                └─ Sort results          └─ define-syntax
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FRONTEND EXTRACTION                                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Code: (define my-var |
+                      ↑
+                      cursor position
+
+Regex: /[^\s()[\]";'`,]*$/ 
+       ↓
+       Extracts from last special char to cursor
+
+Prefix: "my-var"
+
+Then: POST /api/complete
+      {
+        "sessionId": "abc123",
+        "prefix": "my-var"
+      }
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BACKEND ENVIRONMENT CHAIN TRAVERSAL                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Initial environment (top-level global):
+  ├─ "define" → Macro
+  ├─ "define-macro" → Macro
+  ├─ "+" → Closure (arity 2+)
+  ├─ "car" → Closure (arity 1)
+  └─ ...
+
+User Local Environment (child of global):
+  ├─ "my-var" → Value
+  ├─ "my-func" → Closure
+  └─ parent = InitEnv
+
+Inner Local Environment (child of user local):
+  ├─ "x" → Parameter
+  └─ parent = User Local Env
+
+WALK PROCESS:
+  1. Start: Inner Local Env
+  2. Check symbols against prefix
+  3. Move to parent: User Local Env
+  4. Check symbols against prefix
+  5. Move to parent: Initial Global Env
+  6. Check symbols against prefix
+  7. Move to parent: null (stop)
+
+DEDUP: Track seen symbols, skip if already found
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ SYMBOL CLASSIFICATION                                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Symbol Type              Kind          Example Detail
+─────────────────────────────────────────────────────────
+Macro                    "Keyword"     (define name value)
+VmClosure (compiled)     "Function"    (funcname ...)
+Closure (arity 0)        "Function"    (funcname)
+Closure (arity 1)        "Function"    (funcname x)
+Closure (arity 2)        "Function"    (funcname x y)
+Closure (arity 3)        "Function"    (funcname x y z)
+Closure (variadic)       "Function"    (funcname . args)
+Regular value            "Variable"    (no detail)
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ SORTING STRATEGY                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+For prefix "def":
+  
+  1st Priority: EXACT MATCH (if "def" exists, show first)
+  
+  2nd Priority: BY LENGTH (shorter names first)
+                "define" (6 chars)         ← Shorter
+                "define-macro" (12 chars)  ← Longer
+  
+  3rd Priority: ALPHABETICALLY
+                "define"
+                "define-macro"
+                "define-syntax"
+  
+  Result: Up to 50 items returned
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ RESPONSE FORMAT                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+200 OK:
+{
+  "items": [
+    {
+      "label": "define",
+      "kind": "Keyword",
+      "detail": "(define name value)",
+      "documentation": "Syntax macro for defining variables",
+      "sortIndex": 0
+    }
+  ]
+}
+
+400 Bad Request: { "error": "prefix is required" }
+404 Not Found:   { "error": "session not found" }
+409 Conflict:    { "error": "session is evaluating" }
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FRONTEND DISPLAY                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+HTML Dropdown:
+┌────────────────────────────────────┐
+│ Completion List                    │
+├────────────────────────────────────┤
+│ ✓ define     [Keyword]             │  ← Selected (highlighted)
+│   define-macro [Keyword]           │
+│   display      [Function]          │
+│   drop         [Function]          │
+└────────────────────────────────────┘
+
+Documentation Panel:
+┌────────────────────────────────────┐
+│ define (Keyword)                   │
+│ (define name value)                │
+│                                    │
+│ Syntax macro for defining          │
+│ variables and procedures.          │
+└────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ USER KEYBOARD INTERACTION                                                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Input          Action
+─────────────────────────────────────
+↓              Move selection down (cycle through options)
+↑              Move selection up
+Enter          Insert selected item and close dropdown
+Tab            Insert selected item and close dropdown
+Escape         Close dropdown without inserting
+Backspace      Refilter suggestions (may close if no matches)
+Letter/Char    Refilter suggestions
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ ERROR HANDLING & FALLBACK                                                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Scenario                           Behavior
+─────────────────────────────────────────────────────
+API request fails                  → Use static completions
+Session not found                  → Use static completions
+Session is evaluating              → Use static completions
+No active session                  → Use static completions
+API returns no matches             → Show empty dropdown
+Prefix is empty                    → Close dropdown
+
+Static Completions = Hardcoded list of Scheme/Lisp keywords
+
+Result: Autocomplete NEVER breaks, always provides some suggestion
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PERFORMANCE NOTES                                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Operation                Time        Notes
+─────────────────────────────────────────────────────
+Prefix extraction        O(n)        n = text length
+Env chain walk           O(m)        m = total symbols
+Filtering               O(m)        One pass through symbols
+Sorting                 O(k log k)   k = filtered results
+Display update          ~1-2ms       DOM manipulation
+API round trip          ~10-50ms     Network + processing
+Recommended debounce    100-200ms    Avoid too many API calls
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ KEY CODE LOCATIONS                                                       │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Frontend:
+  Lisp.Web/wwwroot/index.html
+  └─ Line ~3058: async function updateSuggestions(editor)
+  └─ Line ~3100: Fetch /api/complete
+  └─ Line ~3110: Fallback to static completions
+  └─ Line ~3140: Display and handle keyboard
+
+Backend:
+  Lisp.Web/Program.cs
+  └─ Line ~92: app.MapPost("/api/complete", ...)
+  └─ Line ~437: public CompletionItem[]? GetCompletions(string prefix)
+  └─ Line ~460: Environment chain traversal loop
+  └─ Line ~486: GetCompletionKind() - symbol classification
+  └─ Line ~510: Sorting logic
+
+Data Structures:
+  Lisp.Web/Program.cs
+  └─ record CompletionRequest(string? SessionId, string Prefix);
+  └─ record CompletionItem(string Label, string Kind, ...);
+  └─ record CompletionResponse(CompletionItem[] Items);
+
+═══════════════════════════════════════════════════════════════════════════
