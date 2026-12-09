@@ -206,6 +206,23 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public async Task WebErrorSuggestionsRecognizeRealUnboundNamesAndArgumentErrors()
+    {
+        var session = new LispSession();
+        await session.EvalAsync("(define unique-web-value 42)", false, CancellationToken.None);
+        var unbound = await session.EvalAsync("unique-web-vlue", false, CancellationToken.None);
+        Assert.NotNull(unbound.Error);
+        var suggestions = session.GetErrorSuggestions(unbound.Error);
+        Assert.Contains(suggestions, item => item.Suggestion.Contains("unique-web-value"));
+        Assert.Contains(suggestions, item => item.Suggestion.Contains("scope"));
+
+        var arity = await session.EvalAsync("(quote a b)", false, CancellationToken.None);
+        Assert.NotNull(arity.Error);
+        Assert.Contains(session.GetErrorSuggestions(arity.Error), item => item.Suggestion.Contains("number of arguments")
+            && item.Explanation.Contains(":doc"));
+    }
+
+    [Fact]
     public async Task WebProfileReturnsNestedFunctionTimingsForVisualization()
     {
         var session = new LispSession();

@@ -10,6 +10,7 @@ For implementation details and contributor-oriented notes, see [docs/architectur
 
 - New to the project: start here in `README.md`
 - Fast onboarding path: `docs/getting-started.md`
+- Browser REPL interface: `docs/web-ui.md`
 - Focused language guide: `docs/language.md`
 - Focused standard library guide: `docs/standard-library.md`
 - Focused interop guide: `docs/interop.md`
@@ -122,7 +123,7 @@ The console retains a bounded recent history. Examples show expected
 results and can be loaded, run, or copied; the mini-lesson demonstrates defining
 and reusing a function.
 
-Open **Editor tools** for templates, find and replace, formatting, file actions,
+Open **More tools** for templates, formatting, suggestions, file actions,
 and performance tools. The editor offers categorized templates, nested-bracket colors, line comment
 toggling (Ctrl/Command+/), and a **Suggest** button for common Scheme forms and
 procedures. Suggestions appear near the caret while typing; use Up/Down to choose,
@@ -155,8 +156,9 @@ validate every numeric literal, macro, binding, or semantic error.
 **Library browser** searches the web profile's startup procedures, primitives,
 and macros by name or documentation. Select an entry to see its signature and
 documentation (including examples when available), or insert its name into the
-last-focused editor. It is a read-only startup catalog, so session definitions
-and redefinitions are not reflected.
+last-focused editor. Choose **Session bindings** to browse up to 4,096 current
+session names, including redefinitions; this view does not show values or current
+documentation. Reload or reopen the browser to refresh the list.
 
 **Commands** opens a searchable command palette (default Ctrl/Command+Shift+P).
 Use **Settings → Keyboard shortcuts** to record or clear shortcuts for its

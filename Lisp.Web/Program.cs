@@ -55,7 +55,7 @@ app.MapPost("/api/stop", (StopRequest request, LispSessionStore store) =>
 
 app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
 {
-    string[] allowed = ["getting-started", "language", "standard-library", "repl", "examples", "reference", "interop", "embedding", "architecture"];
+    string[] allowed = ["web-ui", "getting-started", "language", "standard-library", "repl", "examples", "reference", "interop", "embedding", "architecture"];
     if (!allowed.Contains(name, StringComparer.Ordinal))
         return Results.NotFound();
     var path = Path.Combine(AppContext.BaseDirectory, "docs", name + ".md");
@@ -646,11 +646,10 @@ internal sealed class LispSession
             LastUsedUtc = DateTime.UtcNow;
             var suggestions = new List<ErrorSuggestion>();
             
-            // Undefined variable/procedure detection
-            if (errorMessage.Contains("undefined", StringComparison.OrdinalIgnoreCase))
+            var unbound = System.Text.RegularExpressions.Regex.Match(errorMessage, @"\bunbound variable\s+([^\s()]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (unbound.Success || errorMessage.Contains("undefined", StringComparison.OrdinalIgnoreCase))
             {
-                // Try to extract the undefined name from the error
-                var match = System.Text.RegularExpressions.Regex.Match(errorMessage, @"'(\w+)'");
+                var match = unbound.Success ? unbound : System.Text.RegularExpressions.Regex.Match(errorMessage, @"'([^'\s]+)'");
                 if (match.Success)
                 {
                     var undefinedName = match.Groups[1].Value;
@@ -665,14 +664,21 @@ internal sealed class LispSession
                         ));
                     }
                 }
+                suggestions.Add(new ErrorSuggestion(
+                    "Check the name and its scope",
+                    "Define the name before using it, and check its spelling and whether it is visible here.",
+                    0.7
+                ));
             }
             
-            // Arity mismatch detection
-            if (errorMessage.Contains("arity", StringComparison.OrdinalIgnoreCase))
+            if (errorMessage.Contains("arity", StringComparison.OrdinalIgnoreCase)
+                || (errorMessage.Contains("expected", StringComparison.OrdinalIgnoreCase)
+                    && errorMessage.Contains("argument", StringComparison.OrdinalIgnoreCase)
+                    && errorMessage.Contains("got", StringComparison.OrdinalIgnoreCase)))
             {
                 suggestions.Add(new ErrorSuggestion(
                     "Check the number of arguments",
-                    "Make sure you're passing the correct number of arguments to the procedure. Use (help <procedure>) for details.",
+                    "Compare the call with the expected argument count. Use :doc followed by a procedure name for documentation.",
                     0.9
                 ));
             }

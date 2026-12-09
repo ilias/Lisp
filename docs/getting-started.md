@@ -6,6 +6,7 @@ For internals and contributor notes, see [architecture.md](architecture.md).
 
 Focused docs:
 
+- [Web UI guide](web-ui.md)
 - [language.md](language.md)
 - [standard-library.md](standard-library.md)
 - [interop.md](interop.md)

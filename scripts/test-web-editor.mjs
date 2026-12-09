@@ -199,9 +199,9 @@ test("imports CSV with escaped quotes and embedded newlines as string tables", (
 
 test("rejects lossy JSON and CSV exports", () => {
   assert.throws(() => exportSchemeResultAsJson(parseListResult("(symbol)")));
-  assert.equal(exportSchemeResultAsJson(parseListResult("(1/2)")), "0.5");
-  assert.equal(exportSchemeResultAsJson(parseListResult("(1/8)")), "0.125");
-  assert.equal(exportSchemeResultAsJson(parseListResult("(-0.)")), "-0.0");
+  assert.equal(exportSchemeResultAsJson(parseListResult("(1/2)")), "[0.5]");
+  assert.equal(exportSchemeResultAsJson(parseListResult("(1/8)")), "[0.125]");
+  assert.equal(exportSchemeResultAsJson(parseListResult("(-0.)")), "[-0.0]");
   assert.throws(() => exportSchemeResultAsJson(parseListResult("(1/3)")));
   assert.throws(() => exportSchemeTableAsCsv(parseListResult('((1 "text"))')));
 });
