@@ -172,6 +172,11 @@ disconnects, a retry banner preserves the editor workspace and unsaved tab
 drafts. Reconnecting checks the session, resumes recovery when possible, and
 creates a fresh session if the previous session has expired.
 
+The browser can install Lisp Lab and cache its static interface for offline
+access after an online visit. Evaluations and session data still require the
+server. Console runs can be pinned or filtered, and displayed results can be
+copied or exported individually.
+
 Simple printed list results can be expanded as a tree, or as a table for
 rectangular lists. ANSI SGR foreground/background colors and bold are displayed
 in console output. A result of the following form offers **Show drawing**:

@@ -101,6 +101,8 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const clear = document.getElementById("clear");
     const copy = document.getElementById("copy");
     const consoleSearch = document.getElementById("console-search");
+    const consolePinned = document.getElementById("console-pinned");
+    const consoleAnnouncement = document.getElementById("console-announcement");
     const consoleFilterEmpty = document.getElementById("console-filter-empty");
     const consoleTruncated = document.getElementById("console-truncated");
     const runExample = document.getElementById("run-example");
@@ -1474,6 +1476,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
 
     function updateConsoleFilter() {
       const query = consoleSearch.value.trim().toLocaleLowerCase();
+      const pinnedOnly = consolePinned.getAttribute("aria-pressed") === "true";
       let visibleEntries = 0;
       for (const item of log.children) {
         if (item.classList.contains("console-run")) {
@@ -1481,23 +1484,28 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           const entries = allEntries.filter(entry => entry.dataset.limitOmitted !== "true");
           const matching = entries.filter(entry => entry.textContent.toLocaleLowerCase().includes(query));
           const summaryMatch = item.querySelector("summary").textContent.toLocaleLowerCase().includes(query);
-          const visible = entries.length > 0 && (!query || summaryMatch || matching.length > 0);
+          const visible = (!pinnedOnly || item.dataset.pinned === "true")
+            && entries.length > 0 && (!query || summaryMatch || matching.length > 0);
           item.hidden = !visible;
           if (query && visible) item.open = true;
           for (const entry of allEntries) entry.hidden = entry.dataset.limitOmitted === "true"
             || Boolean(query && !summaryMatch && !matching.includes(entry));
-          visibleEntries += query && !summaryMatch ? matching.length : visible ? entries.length : 0;
+          visibleEntries += visible ? (query && !summaryMatch ? matching.length : entries.length) : 0;
         } else {
-          const visible = item.dataset.limitOmitted !== "true" && (!query || item.textContent.toLocaleLowerCase().includes(query));
+          const visible = !pinnedOnly && item.dataset.limitOmitted !== "true" && (!query || item.textContent.toLocaleLowerCase().includes(query));
           item.hidden = !visible;
           if (visible) visibleEntries++;
         }
       }
-      consoleFilterEmpty.hidden = !query || visibleEntries > 0;
+      consoleFilterEmpty.hidden = (!query && !pinnedOnly) || visibleEntries > 0;
     }
 
     function trimConsole() {
-      while (log.children.length > 50) log.firstElementChild.remove();
+      while (log.children.length > 50) {
+        const oldest = Array.from(log.children).find(item => item.dataset.pinned !== "true");
+        if (!oldest) break;
+        oldest.remove();
+      }
     }
 
     function beginConsoleRun(expression, rerun = null) {
@@ -1508,6 +1516,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const shortExpression = expression.replace(/\s+/g, " ").slice(0, 100);
       summary.dataset.baseLabel = `Run ${++consoleRunNumber}: ${shortExpression}`;
       summary.textContent = summary.dataset.baseLabel;
+      const time = document.createElement("time");
+      const started = new Date();
+      time.dateTime = started.toISOString();
+      time.textContent = ` · ${started.toLocaleTimeString()}`;
+      summary.append(time);
       const content = document.createElement("div");
       content.className = "console-run-content";
       const actions = document.createElement("div");
@@ -1525,6 +1538,23 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         }
       });
       actions.append(copyRun);
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "button";
+      pin.textContent = "Pin";
+      pin.setAttribute("aria-pressed", "false");
+      pin.addEventListener("click", () => {
+        const pinned = run.dataset.pinned === "true";
+        if (!pinned && log.querySelectorAll('.console-run[data-pinned="true"]').length >= 10) {
+          setStatus("Unpin a run before pinning another (maximum 10)", "error");
+          return;
+        }
+        run.dataset.pinned = String(!pinned);
+        pin.setAttribute("aria-pressed", String(!pinned));
+        pin.textContent = pinned ? "Pin" : "Unpin";
+        updateConsoleFilter();
+      });
+      actions.append(pin);
       if (rerun) {
         const runAgain = document.createElement("button");
         runAgain.type = "button";
@@ -1549,6 +1579,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     }
 
     function endConsoleRun() {
+      if (activeConsoleRun) {
+        const entries = activeConsoleRun.querySelectorAll(".entry");
+        const outcome = activeConsoleRun.querySelector(".error") ? "with an error" : "complete";
+        consoleAnnouncement.textContent = `Run ${consoleRunNumber} ${outcome}; ${entries.length} console entries available.`;
+      }
       activeConsoleRun = null;
       syncConsoleControls();
     }
@@ -1632,11 +1667,56 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       entryContents.set(content, { text: outputText, className });
       entry.append(heading, content);
       if (className === "result") {
+        const resultActions = document.createElement("div");
+        resultActions.className = "result-actions visual-result";
+        const copyResult = document.createElement("button");
+        copyResult.type = "button";
+        copyResult.className = "button";
+        copyResult.textContent = "Copy displayed result";
+        copyResult.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(content.textContent);
+            setStatus("Result copied");
+          } catch (error) {
+            setStatus(`Copy failed: ${error.message}`, "error");
+          }
+        });
+        const exportResult = document.createElement("button");
+        exportResult.type = "button";
+        exportResult.className = "button";
+        exportResult.textContent = "Export displayed result";
+        exportResult.addEventListener("click", () => {
+          try {
+            downloadText("lisp-result.txt", content.textContent);
+            setStatus("Result download started");
+          } catch (error) {
+            setStatus(`Result export failed: ${error.message}`, "error");
+          }
+        });
+        resultActions.append(copyResult, exportResult);
+        if (outputText.length > 600 || outputText.split(/\r\n|\r|\n/).length > 10) {
+          content.id = `result-${newIdentifier()}`;
+          content.classList.add("result-collapsed");
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "button";
+          toggle.textContent = "Expand result";
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.setAttribute("aria-controls", content.id);
+          toggle.addEventListener("click", () => {
+            const collapsed = content.classList.toggle("result-collapsed");
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+            toggle.textContent = collapsed ? "Expand result" : "Collapse result";
+          });
+          resultActions.append(toggle);
+        }
+        entry.append(resultActions);
         const parsed = parseListResult(outputText);
         if (parsed) {
           let drawing = parseCanvasResult(parsed);
           const visual = document.createElement("div");
           visual.className = "visual-result";
+          visual.id = `visual-${newIdentifier()}`;
           visual.hidden = true;
           let drawingCanvas = null;
           if (drawing) {
@@ -1676,6 +1756,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           const showLabel = drawing ? "Show drawing" : isTable(parsed) ? "Show table" : "Show list tree";
           button.textContent = showLabel;
           button.setAttribute("aria-expanded", "false");
+          button.setAttribute("aria-controls", visual.id);
           button.addEventListener("click", () => {
             visual.hidden = !visual.hidden;
             button.setAttribute("aria-expanded", String(!visual.hidden));
@@ -1738,7 +1819,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           activeConsoleRun.firstElementChild.remove();
           const trimmed = Number(run.dataset.trimmed ?? 0) + 1;
           run.dataset.trimmed = String(trimmed);
-          run.querySelector("summary").textContent = `${run.querySelector("summary").dataset.baseLabel} (${trimmed} earlier entries omitted)`;
+          const summary = run.querySelector("summary");
+          summary.firstChild.textContent = `${summary.dataset.baseLabel} (${trimmed} earlier entries omitted)`;
         }
       } else {
         trimConsole();
@@ -2909,6 +2991,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
     });
     consoleSearch.addEventListener("input", updateConsoleFilter);
+    consolePinned.addEventListener("click", () => {
+      consolePinned.setAttribute("aria-pressed", String(consolePinned.getAttribute("aria-pressed") !== "true"));
+      updateConsoleFilter();
+    });
 
     previous.addEventListener("click", () => moveHistory(-1));
     next.addEventListener("click", () => moveHistory(1));
@@ -3226,13 +3312,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       getSessionId: () => sessionId,
       onDisconnected: () => {
         connectionBanner.hidden = false;
-        connectionMessage.textContent = "Server connection lost. Unsaved editor changes remain in this tab.";
+        connectionMessage.textContent = "Server connection lost. Evaluation requires the server; editor contents remain in this tab.";
         setStatus("Server disconnected", "error");
         showToast("Server connection lost", { type: "error", duration: 6000 });
       },
       onReconnected: async id => {
         connectionBanner.hidden = true;
-        connectionMessage.textContent = "Server connection lost. Unsaved editor changes remain in this tab.";
+        connectionMessage.textContent = "Server connection lost. Evaluation requires the server; editor contents remain in this tab.";
         setStatus("Server reconnected");
         showToast("Server connection restored", { type: "success" });
         if (!id) return;
@@ -3259,3 +3345,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
     connectionMonitor.start();
     recoverSession(sessionId);
+    code.focus({ preventScroll: true });
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("./service-worker.js").catch(error => {
+        setStatus(`Offline shell unavailable: ${error.message}`, "error");
+      });
+    }

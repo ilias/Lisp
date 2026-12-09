@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121b25">
 <title>Lisp Lab | Interactive Scheme</title>
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./vendor/editor.css">
 <link rel="stylesheet" href="./app.css">
 </head>
 <body>
+  <a class="skip-link" href="#code">Skip to editor</a>
+  <a class="skip-link" href="#console-panel">Skip to console</a>
   <header>
     <div class="header-inner">
       <div class="brand"><div class="mark" aria-hidden="true">λ</div><h1>Lisp Lab</h1></div>
@@ -50,14 +54,20 @@
     </div>
   </header>
   <div class="connection-banner" id="connection-banner" role="status" hidden>
-    <span id="connection-message">Server connection lost. Unsaved editor changes remain in this tab.</span>
+    <span id="connection-message">Server connection lost. Evaluation requires the server; editor contents remain in this tab.</span>
     <button class="button" id="connection-retry" type="button">Retry</button>
   </div>
   <main>
     <section class="workspace" aria-label="Workspace">
       <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
-        <div><h2 id="welcome-title">Welcome to Lisp Lab</h2><p>Enter <code>(+ 1 2 3)</code> and press Run or Enter. Results appear in the console; definitions remain in your session.</p><p>Use Shift+Enter for a new line. Explore examples and the tutorial, or open Help &amp; docs for more.</p></div>
-        <div class="actions"><button class="button" id="welcome-examples" type="button">Examples &amp; tutorial</button><button class="button" id="welcome-help" type="button">Help &amp; docs</button><button class="button" id="dismiss-welcome" type="button">Dismiss</button></div>
+        <div class="welcome-content">
+          <p class="welcome-eyebrow">A little space to explore Scheme</p>
+          <h2 id="welcome-title">Welcome to Lisp Lab</h2>
+          <p>Enter <code>(+ 1 2 3)</code> and press Run or Enter. Results appear in the console; definitions remain in your session.</p>
+          <p>Use Shift+Enter for a new line. Explore examples and the tutorial, or open Help &amp; docs for more.</p>
+          <div class="actions"><button class="button" id="welcome-examples" type="button">Examples &amp; tutorial</button><button class="button" id="welcome-help" type="button">Help &amp; docs</button><button class="button" id="dismiss-welcome" type="button">Dismiss</button></div>
+        </div>
+        <div class="welcome-art" aria-hidden="true"><span>(</span><span>λ</span><span>)</span></div>
       </section>
       <section class="debugger-panel" id="debugger-panel" aria-label="Paused evaluation" hidden>
         <div class="debugger-summary">
@@ -106,7 +116,7 @@
           </div>
           <div id="buffer-panel" role="tabpanel">
           <div class="editor-panes">
-            <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion" autofocus></textarea></div>
+            <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion"></textarea></div>
             <div id="split-editor" hidden>
               <label for="secondary-code">Second expression</label>
               <div id="secondary-wrap"><pre id="secondary-highlight" aria-hidden="true"></pre><textarea id="secondary-code" spellcheck="false" rows="5" placeholder="Write another expression" aria-autocomplete="list" aria-controls="completion"></textarea></div>
@@ -173,30 +183,31 @@
         </div>
       </form>
       <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
-      <section class="panel" id="console-panel" aria-labelledby="console-title">
-        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><label class="console-limit" for="output-lines">Max lines <input id="output-lines" type="number" min="1" max="9007199254740991" step="1" value="1000"></label><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button><button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button></div></div>
+      <section class="panel" id="console-panel" aria-labelledby="console-title" tabindex="-1">
+        <div class="panel-header console-header"><div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div><div class="panel-actions"><label class="console-limit" for="output-lines">Max lines <input id="output-lines" type="number" min="1" max="9007199254740991" step="1" value="1000"></label><input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output"><button class="button" id="console-pinned" type="button" aria-pressed="false">Pinned only</button><button class="button" id="copy" type="button" disabled>Copy output</button><button class="button" id="clear" type="button" disabled>Clear output</button><button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button></div></div>
         <p id="console-truncated" hidden>Console output truncated. Increase Max lines to see more retained output.</p>
-        <div id="log" role="log" aria-label="Evaluation output" aria-live="polite"></div>
+        <p id="console-announcement" class="visually-hidden" role="status"></p>
+        <div id="log" role="log" aria-label="Evaluation output" aria-live="off"></div>
         <p id="console-filter-empty" hidden>No matching console entries.</p>
       </section>
     </section>
     <aside id="learning-sidebar" aria-label="Getting started" hidden>
       <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose a sample to load it, run it directly, or copy its code.</p><div class="examples">
-        <button class="example" type="button" data-code="(+ 1 2 3)" data-output="6"><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
-        <button class="example" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
-        <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting" data-output="&quot;hello, lisp&quot;"><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code><span class="example-expected">Expected: "hello, lisp"</span></button>
-        <button class="example" type="button" data-code="(define (factorial n) (if (= n 0) 1 (* n (factorial (- n 1))))) (factorial 6)" data-output="720"><strong>Write a recursive function</strong><code>factorial(6) → 720</code><span class="example-expected">Expected: 720</span></button>
-        <button class="example" type="button" data-code="(filter even? '(1 2 3 4 5 6))" data-output="(2 4 6)"><strong>Filter a list</strong><code>(filter even? '(1 2 3 4 5 6))</code><span class="example-expected">Expected: (2 4 6)</span></button>
-        <button class="example" type="button" data-code="(when #t 'macros-work)" data-output="macros-work"><strong>Try a macro</strong><code>(when #t 'macros-work)</code><span class="example-expected">Expected: macros-work</span></button>
-        <button class="example" type="button" data-code="(call-static 'System.Math 'Sqrt 81.0)" data-output="9."><strong>Call .NET Math</strong><code>(call-static 'System.Math 'Sqrt 81.0)</code><span class="example-expected">Expected: 9.</span></button>
+        <button class="example" type="button" data-code="(+ 1 2 3)" data-output="6"><span class="example-category">Basics</span><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
+        <button class="example" data-category="lists" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><span class="example-category">Lists</span><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
+        <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting" data-output="&quot;hello, lisp&quot;"><span class="example-category">Basics</span><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code><span class="example-expected">Expected: "hello, lisp"</span></button>
+        <button class="example" data-category="functions" type="button" data-code="(define (factorial n) (if (= n 0) 1 (* n (factorial (- n 1))))) (factorial 6)" data-output="720"><span class="example-category">Functions</span><strong>Write a recursive function</strong><code>factorial(6) → 720</code><span class="example-expected">Expected: 720</span></button>
+        <button class="example" data-category="lists" type="button" data-code="(filter even? '(1 2 3 4 5 6))" data-output="(2 4 6)"><span class="example-category">Lists</span><strong>Filter a list</strong><code>(filter even? '(1 2 3 4 5 6))</code><span class="example-expected">Expected: (2 4 6)</span></button>
+        <button class="example" data-category="functions" type="button" data-code="(when #t 'macros-work)" data-output="macros-work"><span class="example-category">Macros</span><strong>Try a macro</strong><code>(when #t 'macros-work)</code><span class="example-expected">Expected: macros-work</span></button>
+        <button class="example" data-category="lists" type="button" data-code="(call-static 'System.Math 'Sqrt 81.0)" data-output="9."><span class="example-category">.NET interop</span><strong>Call .NET Math</strong><code>(call-static 'System.Math 'Sqrt 81.0)</code><span class="example-expected">Expected: 9.</span></button>
       </div>
       <div class="example-actions"><button class="button" id="run-example" type="button" disabled>Run sample</button><button class="button" id="copy-example" type="button" disabled>Copy code</button></div>
       <p class="hint" id="example-selection">Select a sample to enable Run and Copy.</p>
       <details class="example-lesson"><summary>Mini-lesson: define, then reuse</summary>
         <p>Run step 1 before step 2; definitions persist across evaluations.</p>
         <div class="examples">
-          <button class="example" type="button" data-code="(define (square x) (* x x))" data-output="square"><strong>Step 1: Define <code>square</code></strong><code>(define (square x) (* x x))</code><span class="example-expected">Expected: square</span></button>
-          <button class="example" type="button" data-code="(map square '(1 2 3 4))" data-output="(1 4 9 16)"><strong>Step 2: Map it</strong><code>(map square '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
+          <button class="example" type="button" data-code="(define (square x) (* x x))" data-output="square"><span class="example-category">Mini-lesson</span><strong>Step 1: Define <code>square</code></strong><code>(define (square x) (* x x))</code><span class="example-expected">Expected: square</span></button>
+          <button class="example" type="button" data-code="(map square '(1 2 3 4))" data-output="(1 4 9 16)"><span class="example-category">Mini-lesson</span><strong>Step 2: Map it</strong><code>(map square '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
         </div>
       </details></section>
       <p class="hint">The .NET interop example runs on the server. Only use this interface with code you trust.</p>
@@ -338,7 +349,7 @@
     <p id="confirm-dialog-message"></p>
     <div class="dialog-controls">
       <button class="button" id="confirm-dialog-confirm" type="button">Confirm</button>
-      <button class="button" id="confirm-dialog-cancel" type="button">Cancel</button>
+      <button class="button" id="confirm-dialog-cancel" type="button" autofocus>Cancel</button>
     </div>
   </dialog>
   <dialog id="prompt-dialog" aria-labelledby="prompt-dialog-title">
@@ -346,7 +357,7 @@
     <p id="prompt-dialog-message"></p>
     <div class="dialog-controls">
       <label id="prompt-dialog-label" for="prompt-dialog-input">Value</label>
-      <input id="prompt-dialog-input" type="text">
+      <input id="prompt-dialog-input" type="text" autofocus>
       <button class="button" id="prompt-dialog-confirm" type="button">Save</button>
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>

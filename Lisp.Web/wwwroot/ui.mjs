@@ -4,7 +4,7 @@ export function showToast(message, { type = "success", duration = 4000 } = {}) {
     region = document.createElement("div");
     region.id = "toast-region";
     region.className = "toast-region";
-    region.setAttribute("aria-live", "polite");
+    region.setAttribute("role", "region");
     region.setAttribute("aria-label", "Notifications");
     document.body.append(region);
   }
@@ -42,6 +42,7 @@ export function showConfirm(message, {
       confirmButton.removeEventListener("click", confirmHandler);
       cancelButton.removeEventListener("click", cancelHandler);
       dialog.removeEventListener("cancel", cancelEventHandler);
+      dialog.removeEventListener("keydown", keyHandler);
       resolve(value);
     };
     const confirmHandler = () => finish(true);
@@ -50,9 +51,16 @@ export function showConfirm(message, {
       event.preventDefault();
       finish(false);
     };
+    const keyHandler = event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      }
+    };
     confirmButton.addEventListener("click", confirmHandler);
     cancelButton.addEventListener("click", cancelHandler);
     dialog.addEventListener("cancel", cancelEventHandler);
+    dialog.addEventListener("keydown", keyHandler);
     dialog.showModal();
   });
 }
@@ -83,6 +91,7 @@ export function showPrompt(message, {
       confirmButton.removeEventListener("click", confirmHandler);
       cancelButton.removeEventListener("click", cancelHandler);
       dialog.removeEventListener("cancel", cancelEventHandler);
+      dialog.removeEventListener("keydown", keyHandler);
       resolve(result);
     };
     const confirmHandler = () => finish(input.value);
@@ -91,9 +100,16 @@ export function showPrompt(message, {
       event.preventDefault();
       finish(null);
     };
+    const keyHandler = event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(null);
+      }
+    };
     confirmButton.addEventListener("click", confirmHandler);
     cancelButton.addEventListener("click", cancelHandler);
     dialog.addEventListener("cancel", cancelEventHandler);
+    dialog.addEventListener("keydown", keyHandler);
     dialog.showModal();
     input.focus();
     input.select();

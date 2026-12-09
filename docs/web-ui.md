@@ -42,6 +42,8 @@ Evaluation errors can include suggested next steps, such as checking an unbound 
 
 Use the console search field to filter output. **Max lines** limits the displayed text across retained entries, favoring newer output; increase the limit to reveal more. Copy and export use the displayed text, including a truncation notice when present. You can copy or rerun an individual evaluation; rerunning asks for confirmation because it can repeat side effects.
 
+Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
+
 Depending on the result, the console can display lists as trees or tables, export list data as JSON, or export rectangular string tables as CSV. JSON export rejects values it cannot represent without loss, such as symbols and non-terminating rationals.
 
 A Scheme result beginning with \`(canvas width height ...)\` can be rendered as a drawing. Canvas forms support \`line\`, \`rect\`, \`circle\`, and \`text\` commands with six-digit hexadecimal colors. Dimensions are limited to 2,048 pixels and drawings to 256 commands. **Edit drawing** allows adding shapes, undoing the last shape, exporting Scheme or PNG, and inserting the Scheme form into the active editor.
@@ -69,6 +71,8 @@ Drag the editor/console divider, or focus it and use the arrow keys, to resize t
 **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
+
+On supported browsers, Lisp Lab can be installed from the browser's install menu. After an online visit completes the offline shell installation, the editor interface can reopen without the server; evaluations, session data, and server-backed documentation remain unavailable until it reconnects. Only static interface files are cached, not evaluations or session responses. Draft recovery still uses the separate opt-in tab-only setting.
 
 | Shortcut | Action |
 | --- | --- |
