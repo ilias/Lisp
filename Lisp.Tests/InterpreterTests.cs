@@ -267,7 +267,7 @@ public sealed class InterpreterTests
     public async Task StoppingAWebSessionCancelsAnActiveEvaluation()
     {
         var session = new LispSession();
-        var evaluation = session.EvalAsync("(let loop () (loop))", false, CancellationToken.None);
+        var evaluation = session.EvalAsync("(let loop ((n 0)) (loop n))", false, CancellationToken.None);
         Assert.Null(session.GetSymbols());
         await Task.Delay(100);
         session.Stop();
@@ -281,7 +281,7 @@ public sealed class InterpreterTests
     {
         var session = new LispSession();
         var operationId = Guid.NewGuid().ToString("n");
-        var evaluation = session.EvalAsync("(let loop () (loop))", false, CancellationToken.None, operationId: operationId);
+        var evaluation = session.EvalAsync("(let loop ((n 0)) (loop n))", false, CancellationToken.None, operationId: operationId);
 
         Assert.Equal(operationId, session.GetDebugState().OperationId);
         Assert.False(session.Stop(Guid.NewGuid().ToString("n")));
@@ -867,8 +867,8 @@ public sealed class InterpreterTests
             Console.SetOut(originalOut);
         }
 
-        Assert.Contains("(macro env-test-macro)", output.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("(macro env-other-macro)", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("(define-syntax env-test-macro", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("(define-syntax env-other-macro", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

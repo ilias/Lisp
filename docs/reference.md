@@ -3186,7 +3186,7 @@ to be shown explicitly.
 
 `(env)` prints every user-defined function that is currently bound in the global environment,
 displayed as a readable `(define ...)` form, along with registered macros displayed as
-`(macro name)`. Each category is sorted alphabetically:
+`(define-syntax ...)` forms. Each category is sorted alphabetically:
 
 ```scheme
 (define (square x) (* x x))
@@ -3198,7 +3198,7 @@ displayed as a readable `(define ...)` form, along with registered macros displa
 ; (define (square x) (* x x))
 ```
 
-Macros are included in the output as `(macro name)` entries:
+Macros are included in the output as reconstructed definitions:
 
 ```scheme
 (define-syntax when
@@ -3206,7 +3206,9 @@ Macros are included in the output as `(macro name)` entries:
     ((_ test body ...) (if test (begin body ...)))))
 
 (env 'when)
-; => (macro when)
+; => (define-syntax when
+;      (syntax-rules ()
+;        ((when test body ...) (if test (begin body ...)))))
 ```
 
 `(env 'name)` restricts output to a single named binding:
