@@ -1,7 +1,17 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
-import { completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+import { bufferIsDirty, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+
+test("buffer dirty state includes both editors and current unsaved values", () => {
+  const buffer = { primary: "saved", secondary: "saved too", savedPrimary: "saved", savedSecondary: "saved too" };
+  assert.equal(bufferIsDirty(buffer), false);
+  assert.equal(bufferIsDirty({ ...buffer, primary: "changed" }), true);
+  assert.equal(bufferIsDirty({ ...buffer, secondary: "changed" }), true);
+  assert.equal(bufferIsDirty(buffer, "changed", buffer.secondary), true);
+  assert.equal(bufferIsDirty(buffer, buffer.primary, "changed"), true);
+  assert.equal(bufferIsDirty({ ...buffer, primary: "changed" }, "saved", "saved too"), false);
+});
 
 test("limits total console lines across entries, prioritizing recent entries", () => {
   const texts = ["old\nentry", "first\r\nsecond\rthird\nfourth", "new\n"];

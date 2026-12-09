@@ -5,6 +5,10 @@ export const completions = [
   "pair?", "number?", "string?", "display", "newline", "apply", "call/cc",
 ];
 
+export function bufferIsDirty(buffer, primary = buffer.primary, secondary = buffer.secondary) {
+  return primary !== buffer.savedPrimary || secondary !== buffer.savedSecondary;
+}
+
 export function shortcutFromEvent(event) {
   if (event.isComposing || event.getModifierState?.("AltGraph")
     || ["Control", "Meta", "Alt", "Shift", "Dead", "Unidentified"].includes(event.key)) return null;

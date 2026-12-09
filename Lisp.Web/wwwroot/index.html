@@ -134,6 +134,7 @@
               <button class="button" id="run-selection" type="button" disabled>Run selection</button>
               <button class="button" id="toggle-find" type="button" aria-expanded="false" aria-controls="find-tools">Find / replace</button>
               <button class="button" id="toggle-tools" type="button" aria-expanded="false" aria-controls="tools-panel">More tools</button>
+              <span class="run-shortcut" id="run-shortcut" hidden></span>
             </div>
             <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
           </div>
@@ -145,7 +146,8 @@
             <button class="button" id="replace-all" type="button">Replace all</button>
             <span id="find-status" role="status"></span>
           </div>
-            <details id="problems"><summary>Problems</summary><p>Reader checks and the latest located evaluation error in both editors.</p><button class="button" id="next-problem" type="button">Next problem</button><div id="problems-list"></div></details>
+            <details id="problems"><summary id="problems-summary">Problems (0)</summary><p>Reader checks and the latest located evaluation error in both editors.</p><button class="button" id="next-problem" type="button">Next problem</button><div id="problems-list"></div></details>
+            <span class="visually-hidden" id="problems-announcement" role="status" aria-atomic="true"></span>
           <div class="tools-panel" id="tools-panel" hidden>
             <div class="editor-tools">
               <label for="snippet">Insert template</label>
@@ -178,7 +180,7 @@
               <button class="button" id="redo-code" type="button">Redo</button>
               <button class="button" id="modal-editor-open" type="button">Vim / Emacs editor</button>
             </div>
-            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="import-data-button" type="button">Import JSON/CSV</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
+            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="import-data-button" type="button">Import JSON/CSV</button><button class="button" id="save-editor" type="button">Save primary editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
           </div>
           <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for a new line; brackets and quotes auto-pair; the default run shortcut is Ctrl or Command + Enter; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
@@ -187,6 +189,10 @@
       </form>
       <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
       <section class="panel" id="console-panel" aria-labelledby="console-title" tabindex="-1">
+        <div class="console-active-filters" id="console-active-filters" hidden>
+          <span id="console-filter-description"></span>
+          <button class="button" id="console-reset-filters" type="button">Reset filters</button>
+        </div>
         <div class="panel-header console-header">
           <div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div>
           <div class="panel-actions">

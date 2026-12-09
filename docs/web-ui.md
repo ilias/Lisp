@@ -21,11 +21,12 @@ The primary and secondary editors, editor tabs, and other browser tabs share the
 
 - Use **Run expression** to evaluate the editor contents, or highlight code and use **Run selection** to evaluate only that selection.
 - **Split editor** opens a second editor; **Run second expression or selection** evaluates its contents or selection.
-- Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
+- Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions. Closing prompts for confirmation only when the affected tabs have unsaved changes.
 - **More tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view.
 - **Find / replace** searches or replaces text in the active editor.
 - **Open in editor** opens a browser-selected file as a buffer. **Load file** evaluates a browser-selected Scheme file. These actions read the file selected in the browser; they do not let you enter an arbitrary path on the server.
-- **Save editor** downloads the last-focused buffer. A dot on a tab indicates changes since it was opened or downloaded.
+- **Save primary editor** or **Save second editor** downloads the last-focused editor in the current tab; focus the other editor to change the save target. Each editor is saved separately. A dot on a tab indicates changes since it was opened or downloaded.
+- The browser warns before leaving when a buffer has unsaved changes, including changes in the advanced editor. Browser support and interaction requirements vary; save important work to a file.
 - **Import JSON/CSV** inserts data as quoted Scheme code at the caret; it does not evaluate the imported data. JSON objects and arrays become tagged \`json-object\` and \`json-array\` lists, and JSON null becomes \`json-null\`. JSON numbers are represented as exact integers or rationals where possible; negative zero remains inexact. CSV rows become lists of strings. Imports are limited to 1 MB, and JSON numbers to 4,096 digits.
 
 Identifier rename is textual: it replaces matching tokens in both editor buffers, including shadowed bindings and quoted symbols. It does not update the live interpreter session. Formatting preserves layout around comments; unsupported reader syntax and incomplete input are rejected.
@@ -34,13 +35,13 @@ Identifier rename is textual: it replaces matching tokens in both editor buffers
 
 Suggestions appear as you type. They include prefix and fuzzy matches; use Up/Down to move, Enter or Tab to accept, Escape to close, and Alt+D to open documentation for the selected suggestion.
 
-The **Problems** panel lists reader diagnostics and the latest located evaluation error in both editors. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
+The **Problems** panel shows a count and lists reader diagnostics and the latest located evaluation error in both editors. Count changes are also announced to screen readers. A plus sign means the reader checks were truncated. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
 
 Evaluation errors can include suggested next steps, such as checking an unbound name or argument count. Suggestions are hints, not guaranteed fixes.
 
 ## Console and results
 
-Use the console search field to filter output. **Max lines** limits the displayed text across retained entries, favoring newer output; increase the limit to reveal more. Copy and export use the displayed text, including a truncation notice when present. You can copy or rerun an individual evaluation; rerunning asks for confirmation because it can repeat side effects.
+Use the console search field to filter output. Active search and pinned-only filters are shown above the console header; **Reset filters** clears both, even while Output options is open. **Max lines** limits the displayed text across retained entries, favoring newer output; increase the limit to reveal more. Copy and export use the displayed text, including a truncation notice when present. You can copy or rerun an individual evaluation; rerunning asks for confirmation because it can repeat side effects.
 
 Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
 
@@ -68,7 +69,7 @@ Paused evaluations are cancelled after five minutes. Cancellation is cooperative
 
 Drag the editor/console divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
 
-**Explore** opens examples and the tutorial, help and docs, and the library browser. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
+**Explore** opens examples and the tutorial, help and docs, and the library browser. Dismiss open menus with Escape or by clicking outside. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; the configured editor run shortcut appears next to the run controls. Some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
 

@@ -1,6 +1,6 @@
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=2";
+    import { bufferIsDirty, completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=3";
     import { postJson as post } from "./session-api.mjs";
     import { showConfirm, showPrompt, showToast } from "./ui.mjs";
     import { createConnectionMonitor } from "./connection.mjs";
@@ -62,6 +62,7 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const mobileMenu = document.querySelector(".mobile-menu");
     const mobileMenuToggle = document.getElementById("mobile-menu-toggle");
     const mobileMenuPanel = document.getElementById("mobile-menu-panel");
+    const dropdowns = Array.from(document.querySelectorAll(".settings, .buffer-actions, .console-actions"));
     function closeMobileMenu() {
       delete mobileMenuPanel.dataset.open;
       mobileMenuToggle.setAttribute("aria-expanded", "false");
@@ -73,12 +74,21 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     });
     document.addEventListener("pointerdown", event => {
       if (!mobileMenu.contains(event.target)) closeMobileMenu();
+      for (const dropdown of dropdowns) {
+        if (!dropdown.contains(event.target)) dropdown.open = false;
+      }
     });
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && mobileMenuToggle.getAttribute("aria-expanded") === "true") {
-        closeMobileMenu();
-        mobileMenuToggle.focus();
-      }
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const openDropdowns = dropdowns.filter(dropdown => dropdown.open);
+      const exploreOpen = mobileMenuToggle.getAttribute("aria-expanded") === "true";
+      if (!openDropdowns.length && !exploreOpen) return;
+      const focusedDropdown = openDropdowns.find(dropdown => dropdown.contains(event.target));
+      for (const dropdown of openDropdowns) dropdown.open = false;
+      if (exploreOpen) closeMobileMenu();
+      if (focusedDropdown) focusedDropdown.querySelector("summary").focus();
+      else if (exploreOpen && mobileMenu.contains(event.target)) mobileMenuToggle.focus();
+      event.preventDefault();
     });
     mobileMenu.addEventListener("click", event => {
       if (event.target instanceof Element && event.target.closest(".mobile-menu-panel button")) closeMobileMenu();
@@ -113,6 +123,9 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const consolePinned = document.getElementById("console-pinned");
     const consoleAnnouncement = document.getElementById("console-announcement");
     const consoleFilterEmpty = document.getElementById("console-filter-empty");
+    const consoleActiveFilters = document.getElementById("console-active-filters");
+    const consoleFilterDescription = document.getElementById("console-filter-description");
+    const consoleResetFilters = document.getElementById("console-reset-filters");
     const consoleTruncated = document.getElementById("console-truncated");
     const runExample = document.getElementById("run-example");
     const copyExample = document.getElementById("copy-example");
@@ -154,6 +167,8 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const readerCache = new Map();
     let displayedProblems = [];
     let problemsSignature = "";
+    let problemCount = null;
+    let problemAnnouncementTimer;
     let activeConsoleRun = null;
     let consoleRunNumber = 0;
     let selectedExample = null;
@@ -657,12 +672,23 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     function updateBufferLabel(buffer) {
       const button = document.getElementById(`buffer-${buffer.id}`);
       if (!button) return;
-      const dirty = buffer.primary !== buffer.savedPrimary || buffer.secondary !== buffer.savedSecondary;
+      const dirty = bufferIsDirty(buffer);
       button.textContent = `${buffer.name}${dirty ? " •" : ""}`;
       const label = dirty ? `${buffer.name} (unsaved changes)` : buffer.name;
       const preview = (buffer.primary || buffer.secondary).slice(0, 160);
       button.title = preview ? `${label}\n${preview}` : label;
       button.setAttribute("aria-label", label);
+    }
+
+    function updateSaveTarget() {
+      const target = activeEditor === code ? "primary editor" : "second editor";
+      const label = `Save ${target}`;
+      const description = `Download the ${target} in ${currentBuffer.name}`;
+      for (const id of ["save-editor", "tab-save"]) {
+        const button = document.getElementById(id);
+        button.textContent = label;
+        button.title = description;
+      }
     }
 
     function renderBuffers() {
@@ -735,6 +761,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
       bufferPanel.setAttribute("aria-labelledby", `buffer-${currentBuffer.id}`);
       syncBufferControls();
+      updateSaveTarget();
     }
 
     function activateBuffer(buffer) {
@@ -808,8 +835,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     closeBuffer.addEventListener("click", async () => {
       if (busy || buffers.length === 1) return;
       captureBuffer();
-      if ((currentBuffer.primary || currentBuffer.secondary)
-        && !await showConfirm(`Close ${currentBuffer.name} and discard both editor buffers?`, {
+      if (bufferIsDirty(currentBuffer)
+        && !await showConfirm(`Close ${currentBuffer.name} and discard its unsaved changes?`, {
           title: "Close editor tab",
           confirmLabel: "Close tab",
           destructive: true,
@@ -840,8 +867,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     document.getElementById("tab-close-all").addEventListener("click", async () => {
       if (busy) return;
       captureBuffer();
-      if (buffers.some(buffer => buffer.primary || buffer.secondary)
-        && !await showConfirm("Close all editor tabs and discard their buffers?", {
+      if (buffers.some(buffer => bufferIsDirty(buffer))
+        && !await showConfirm("Close all editor tabs and discard unsaved changes?", {
           title: "Close all tabs",
           confirmLabel: "Close all",
           destructive: true,
@@ -1253,6 +1280,16 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         [issue.editor === code ? 0 : 1, issue.start, issue.end, issue.message, issue.line, issue.column, issue.evaluation]), truncated]);
       if (signature !== problemsSignature) {
         problemsSignature = signature;
+        const count = `${displayedProblems.length}${truncated ? "+" : ""}`;
+        document.getElementById("problems-summary").textContent = `Problems (${count})`;
+        if (problemCount !== null && problemCount !== count) {
+          clearTimeout(problemAnnouncementTimer);
+          const announcement = `${truncated ? `${displayedProblems.length} or more` : displayedProblems.length} ${displayedProblems.length === 1 && !truncated ? "problem" : "problems"}.`;
+          problemAnnouncementTimer = setTimeout(() => {
+            document.getElementById("problems-announcement").textContent = announcement;
+          }, 500);
+        }
+        problemCount = count;
         const problems = document.getElementById("problems-list");
         problems.replaceChildren();
         for (const issue of displayedProblems) {
@@ -1454,7 +1491,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         else currentBuffer.savedSecondary = secondaryCode.value;
         updateBufferLabel(currentBuffer);
         saveDrafts();
-        setStatus("Editor download started");
+        setStatus(`${activeEditor === code ? "Primary" : "Second"} editor download started`);
       } catch (error) {
         setStatus(`Editor download failed: ${error.message}`, "error");
       }
@@ -1486,6 +1523,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     function updateConsoleFilter() {
       const query = consoleSearch.value.trim().toLocaleLowerCase();
       const pinnedOnly = consolePinned.getAttribute("aria-pressed") === "true";
+      consoleActiveFilters.hidden = !query && !pinnedOnly;
+      consoleFilterDescription.textContent = [
+        query ? "Search filter active" : "",
+        pinnedOnly ? "Pinned only" : "",
+      ].filter(Boolean).join(" · ");
       let visibleEntries = 0;
       for (const item of log.children) {
         if (item.classList.contains("console-run")) {
@@ -2475,7 +2517,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editor.focus();
     }
     for (const editor of [code, secondaryCode]) {
-      editor.addEventListener("focus", () => { activeEditor = editor; });
+      editor.addEventListener("focus", () => { activeEditor = editor; updateSaveTarget(); });
       editor.addEventListener("input", () => recordEditor(editor));
       editor.addEventListener("keydown", event => {
         if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
@@ -2507,6 +2549,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       toggleSplit.textContent = splitEditor.hidden ? "Split editor" : "Hide second editor";
       if (splitEditor.hidden && activeEditor === secondaryCode) {
         activeEditor = code;
+        updateSaveTarget();
         code.focus();
       }
     });
@@ -3000,6 +3043,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
     });
     consoleSearch.addEventListener("input", updateConsoleFilter);
+    consoleResetFilters.addEventListener("click", () => {
+      consoleSearch.value = "";
+      consolePinned.setAttribute("aria-pressed", "false");
+      updateConsoleFilter();
+      consoleSearch.focus();
+    });
     consolePinned.addEventListener("click", () => {
       consolePinned.setAttribute("aria-pressed", String(consolePinned.getAttribute("aria-pressed") !== "true"));
       updateConsoleFilter();
@@ -3168,6 +3217,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     } catch (error) {
       setStatus(`Could not restore shortcuts: ${error.message}`, "error");
     }
+    function updateRunShortcut() {
+      const hint = document.getElementById("run-shortcut");
+      hint.hidden = !shortcuts.run;
+      hint.textContent = shortcuts.run ? `In editor: ${formatShortcut(shortcuts.run)}` : "";
+    }
+    updateRunShortcut();
     function renderShortcuts() {
       shortcutSettings.replaceChildren();
       for (const command of commands) {
@@ -3196,6 +3251,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           try {
             localStorage.setItem("lisp-shortcuts", JSON.stringify(updated));
             shortcuts = updated;
+            updateRunShortcut();
             shortcutStatus.textContent = "Shortcut saved.";
             renderShortcuts();
             return true;
@@ -3293,6 +3349,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       try {
         localStorage.setItem("lisp-shortcuts", JSON.stringify(defaultShortcuts));
         shortcuts = { ...defaultShortcuts };
+        updateRunShortcut();
         renderShortcuts();
         shortcutStatus.textContent = "Default shortcuts restored.";
       } catch (error) {
@@ -3307,6 +3364,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       event.stopPropagation();
       command.run();
     }, true);
+    window.addEventListener("beforeunload", event => {
+      const dirty = buffers.some(buffer => buffer === currentBuffer
+        ? bufferIsDirty(buffer, code.value, secondaryCode.value)
+        : bufferIsDirty(buffer));
+      if (!dirty && !(modalEditorDialog.open && modalEditor && modalEditor.getValue() !== modalOriginal)) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
     renderBuffers();
     updateEditor();
     resizeHighlight();

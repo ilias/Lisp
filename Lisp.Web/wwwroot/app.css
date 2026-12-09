@@ -502,6 +502,9 @@
   .buffer-actions-menu .button, .console-actions-menu .button { width: 100%; text-align: left; }
   .console-actions-menu { min-width: 12rem; }
   .console-actions-menu .console-limit { justify-content: space-between; padding: .2rem .25rem; }
+  .console-active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .45rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+  .console-active-filters[hidden] { display: none; }
+  .run-shortcut { color: var(--muted); font-size: .72rem; }
   .editor-wrap { padding: .7rem; }
   .code-wrap { border-radius: .55rem; }
   #code { min-height: 12rem; }
