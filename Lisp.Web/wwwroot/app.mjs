@@ -1,6 +1,9 @@
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
     import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=2";
+    import { postJson as post } from "./session-api.mjs";
+    import { showConfirm, showPrompt, showToast } from "./ui.mjs";
+    import { createConnectionMonitor } from "./connection.mjs";
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -757,8 +760,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       activateBuffer(buffer);
       code.focus();
     });
-    renameBuffer.addEventListener("click", () => {
-      const name = prompt("Name this editor tab:", currentBuffer.name);
+    renameBuffer.addEventListener("click", async () => {
+      const name = await showPrompt("Name this editor tab.", {
+        title: "Rename editor tab",
+        label: "Tab name",
+        value: currentBuffer.name,
+        confirmLabel: "Rename",
+      });
       if (name === null) return;
       if (!name.trim() || name.trim().length > 80) {
         setStatus("Tab name must be between 1 and 80 characters", "error");
@@ -786,10 +794,15 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     }
     moveBufferLeft.addEventListener("click", () => moveCurrentBuffer(-1));
     moveBufferRight.addEventListener("click", () => moveCurrentBuffer(1));
-    closeBuffer.addEventListener("click", () => {
+    closeBuffer.addEventListener("click", async () => {
       if (busy || buffers.length === 1) return;
       captureBuffer();
-      if ((currentBuffer.primary || currentBuffer.secondary) && !confirm(`Close ${currentBuffer.name} and discard both editor buffers?`)) return;
+      if ((currentBuffer.primary || currentBuffer.secondary)
+        && !await showConfirm(`Close ${currentBuffer.name} and discard both editor buffers?`, {
+          title: "Close editor tab",
+          confirmLabel: "Close tab",
+          destructive: true,
+        })) return;
       const index = buffers.indexOf(currentBuffer);
       const next = buffers[index === buffers.length - 1 ? index - 1 : index + 1];
       activateBuffer(next);
@@ -813,11 +826,15 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       });
     }
     document.getElementById("tab-menu-cancel").addEventListener("click", () => tabMenu.close());
-    document.getElementById("tab-close-all").addEventListener("click", () => {
+    document.getElementById("tab-close-all").addEventListener("click", async () => {
       if (busy) return;
       captureBuffer();
       if (buffers.some(buffer => buffer.primary || buffer.secondary)
-        && !confirm("Close all editor tabs and discard their buffers?")) return;
+        && !await showConfirm("Close all editor tabs and discard their buffers?", {
+          title: "Close all tabs",
+          confirmLabel: "Close all",
+          destructive: true,
+        })) return;
       const fresh = createBuffer("Tab 1");
       buffers = [fresh];
       tabMenu.close();
@@ -877,10 +894,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           sessionStorage.setItem("lisp-drafts", serializeDrafts());
           sessionStorage.setItem("lisp-draft-recovery", "enabled");
           setStatus("Draft recovery enabled for this tab");
+          showToast("Draft recovery enabled for this tab");
         } else {
           sessionStorage.removeItem("lisp-draft-recovery");
           sessionStorage.removeItem("lisp-drafts");
           setStatus("Draft recovery disabled and saved drafts cleared");
+          showToast("Draft recovery disabled");
         }
       } catch (error) {
         draftRecovery.checked = !draftRecovery.checked;
@@ -903,6 +922,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       try {
         sessionStorage.removeItem("lisp-drafts");
         setStatus("Saved drafts cleared; current editor contents are unchanged");
+        showToast("Saved drafts cleared");
       } catch (error) {
         setStatus(`Could not clear drafts: ${error.message}`, "error");
       }
@@ -996,7 +1016,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       syncConsoleControls();
       updateExampleControls();
       updateEditor();
-      setStatus(message);
+      setStatus(message, value ? "busy" : "ready");
     }
 
     let editableDrawing = null;
@@ -1510,9 +1530,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         runAgain.type = "button";
         runAgain.className = "button console-run-again";
         runAgain.textContent = "Run again";
-        runAgain.addEventListener("click", () => {
+        runAgain.addEventListener("click", async () => {
           if (busy || pause) return;
-          if (confirm("Run this again? Its side effects will occur again in the current session.")) rerun();
+          if (await showConfirm("Run this again? Its side effects will occur again in the current session.", {
+            title: "Rerun expression",
+            confirmLabel: "Run again",
+          })) rerun();
         });
         actions.append(runAgain);
       }
@@ -1724,16 +1747,6 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       syncConsoleControls();
       if (!entry.hidden) log.scrollTop = log.scrollHeight;
       return entry;
-    }
-
-    async function post(url, body) {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
     }
 
     function setActiveOperation(operation) {
@@ -2295,7 +2308,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         setStatus("Enter a Scheme expression in each editor before comparing", "error");
         return;
       }
-      if (!confirm("Run both expressions once, in order, in the current session? Both can change session state.")) return;
+      if (!await showConfirm("Run both expressions once, in order, in the current session? Both can change session state.", {
+        title: "Compare expressions",
+        confirmLabel: "Run comparison",
+      })) return;
       setBusy(true, "Comparing expressions…");
       const metrics = [];
       try {
@@ -2336,10 +2352,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         setStatus(message, state);
       }
     });
-    profileCode.addEventListener("click", () => {
+    profileCode.addEventListener("click", async () => {
       const expression = activeEditor.value.slice(activeEditor.selectionStart, activeEditor.selectionEnd).trim() || activeEditor.value.trim();
       if (!expression || expression.startsWith(":")) { setStatus("Select or enter a Scheme expression to profile", "error"); return; }
-      if (confirm("Profile this expression? It will run once and may change session state.")) submitExpression(`:profile ${expression}`);
+      if (await showConfirm("Profile this expression? It will run once and may change session state.", {
+        title: "Profile expression",
+        confirmLabel: "Profile",
+      })) submitExpression(`:profile ${expression}`);
     });
     showStats.addEventListener("click", () => submitExpression(":stats"));
 
@@ -2509,14 +2528,19 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       modalEditorDialog.close();
       modalTarget.focus();
     });
-    function discardModalChanges() {
-      return modalEditor.getValue() === modalOriginal || confirm("Discard changes in the advanced editor?");
+    async function discardModalChanges() {
+      return modalEditor.getValue() === modalOriginal || await showConfirm("Discard changes in the advanced editor?", {
+        title: "Discard changes",
+        confirmLabel: "Discard",
+        destructive: true,
+      });
     }
-    document.getElementById("modal-editor-cancel").addEventListener("click", () => {
-      if (discardModalChanges()) modalEditorDialog.close();
+    document.getElementById("modal-editor-cancel").addEventListener("click", async () => {
+      if (await discardModalChanges()) modalEditorDialog.close();
     });
-    modalEditorDialog.addEventListener("cancel", event => {
-      if (!discardModalChanges()) event.preventDefault();
+    modalEditorDialog.addEventListener("cancel", async event => {
+      event.preventDefault();
+      if (await discardModalChanges()) modalEditorDialog.close();
     });
     toggleFind.addEventListener("click", () => {
       findTools.hidden = !findTools.hidden;
@@ -2773,10 +2797,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       document.getElementById("tutorial-load").disabled = !step;
       document.getElementById("tutorial-check").disabled = !step;
     }
-    document.getElementById("tutorial-load").addEventListener("click", () => {
+    document.getElementById("tutorial-load").addEventListener("click", async () => {
       const step = tutorialSteps[tutorialIndex];
       if (!step || busy) return;
-      if (code.value.trim() && code.value !== step.code && !confirm("Replace the expression in the primary editor?")) return;
+      if (code.value.trim() && code.value !== step.code
+        && !await showConfirm("Replace the expression in the primary editor?", {
+          title: "Load tutorial step",
+          confirmLabel: "Replace",
+        })) return;
       code.value = step.code;
       clearErrorLocation();
       code.focus();
@@ -2819,7 +2847,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         const contents = await file.text();
         if (busy || pause) throw new Error("The session is busy or paused.");
         if (action === "edit") {
-          if (code.value && code.value !== contents && !confirm("Replace the expression in the editor?")) return;
+          if (code.value && code.value !== contents
+            && !await showConfirm("Replace the expression in the editor?", {
+              title: "Open file",
+              confirmLabel: "Replace",
+            })) return;
           code.value = contents;
           currentBuffer.savedPrimary = contents;
           historyIndex = history.length;
@@ -2838,13 +2870,18 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
 
     reset.addEventListener("click", async () => {
-      if (busy || !confirm("Reset the session? All definitions will be lost.")) return;
+      if (busy || !await showConfirm("Reset the session? All definitions will be lost.", {
+        title: "Reset session",
+        confirmLabel: "Reset session",
+        destructive: true,
+      })) return;
       setBusy(true, "Resetting…");
       try {
         const data = await post("/api/reset", { sessionId });
         clearPause();
         saveSession(data.sessionId);
         append("output", "Session", "Session reset. Definitions have been cleared.");
+        showToast("Session reset");
       } catch (error) {
         append("error", "Error", `Reset failed: ${error.message}`);
         setBusy(false);
@@ -2876,8 +2913,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     previous.addEventListener("click", () => moveHistory(-1));
     next.addEventListener("click", () => moveHistory(1));
     document.querySelectorAll(".example").forEach((example) => {
-      example.addEventListener("click", () => {
-        if (code.value.trim() && code.value !== example.dataset.code && !confirm("Replace the expression in the editor?")) return;
+      example.addEventListener("click", async () => {
+        if (code.value.trim() && code.value !== example.dataset.code
+          && !await showConfirm("Replace the expression in the editor?", {
+            title: "Load example",
+            confirmLabel: "Replace",
+          })) return;
         selectedExample?.classList.remove("selected");
         selectedExample = example;
         selectedExample.classList.add("selected");
@@ -3178,4 +3219,43 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     document.getElementById("secondary-wrap").classList.add("highlighting");
     updateSessionLabel();
     updateHistoryControls();
+    const connectionBanner = document.getElementById("connection-banner");
+    const connectionMessage = document.getElementById("connection-message");
+    const connectionRetry = document.getElementById("connection-retry");
+    const connectionMonitor = createConnectionMonitor({
+      getSessionId: () => sessionId,
+      onDisconnected: () => {
+        connectionBanner.hidden = false;
+        connectionMessage.textContent = "Server connection lost. Unsaved editor changes remain in this tab.";
+        setStatus("Server disconnected", "error");
+        showToast("Server connection lost", { type: "error", duration: 6000 });
+      },
+      onReconnected: async id => {
+        connectionBanner.hidden = true;
+        connectionMessage.textContent = "Server connection lost. Unsaved editor changes remain in this tab.";
+        setStatus("Server reconnected");
+        showToast("Server connection restored", { type: "success" });
+        if (!id) return;
+        try {
+          const status = await post("/api/session/status", { sessionId: id });
+          if (!status.valid) {
+            const fresh = await post("/api/session", { sessionId: null });
+            localStorage.removeItem("lisp-session-id");
+            saveSession(fresh.sessionId);
+            append("output", "Session", "The previous server session expired. A fresh session is ready.");
+            showToast("Previous session expired; a fresh session was created", { type: "info" });
+            return;
+          }
+          await recoverSession(id, true);
+        } catch (error) {
+          setStatus(`Session recovery failed: ${error.message}`, "error");
+          showToast("Could not recover the previous session", { type: "error" });
+        }
+      },
+    });
+    connectionRetry.addEventListener("click", () => connectionMonitor.checkNow());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) connectionMonitor.checkNow();
+    });
+    connectionMonitor.start();
     recoverSession(sessionId);

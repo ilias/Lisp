@@ -167,6 +167,11 @@ combinations, Shift with a non-printing key, and function keys are supported,
 except shortcuts used by the editor. Browser- or system-reserved
 shortcuts may not be available. Run and next-problem shortcuts apply when an editor has focus.
 
+The header reports evaluation and server connection status. If the server
+disconnects, a retry banner preserves the editor workspace and unsaved tab
+drafts. Reconnecting checks the session, resumes recovery when possible, and
+creates a fresh session if the previous session has expired.
+
 Simple printed list results can be expanded as a tree, or as a table for
 rectangular lists. ANSI SGR foreground/background colors and bold are displayed
 in console output. A result of the following form offers **Show drawing**:

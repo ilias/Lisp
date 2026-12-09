@@ -68,6 +68,8 @@ Drag the editor/console divider, or focus it and use the arrow keys, to resize t
 
 **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
+The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
+
 | Shortcut | Action |
 | --- | --- |
 | Enter | Run, or continue an incomplete expression |

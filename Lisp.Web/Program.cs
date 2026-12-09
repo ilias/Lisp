@@ -15,11 +15,25 @@ var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.MapGet("/api/health", () => Results.Ok(new
+{
+    status = "healthy",
+    utc = DateTime.UtcNow
+})).WithName("GetHealth").WithSummary("Report whether the web server is available");
+
 app.MapPost("/api/session", (ResetRequest request, LispSessionStore store) =>
 {
     var (sessionId, _) = store.GetOrCreate(request.SessionId);
     return Results.Ok(new { sessionId });
 }).WithName("EnsureSession").WithSummary("Find or create an interpreter session");
+
+app.MapPost("/api/session/status", (ResetRequest request, LispSessionStore store) =>
+{
+    if (!store.TryGet(request.SessionId, out var session))
+        return Results.Ok(new { valid = false, state = "expired" });
+    var state = session.GetDebugState();
+    return Results.Ok(new { valid = true, state = state.State });
+}).WithName("GetSessionStatus").WithSummary("Report whether a browser session is still active");
 
 app.MapPost("/api/eval", async (EvalRequest request, LispSessionStore store, CancellationToken cancellationToken) =>
 {

@@ -49,6 +49,10 @@
       </div>
     </div>
   </header>
+  <div class="connection-banner" id="connection-banner" role="status" hidden>
+    <span id="connection-message">Server connection lost. Unsaved editor changes remain in this tab.</span>
+    <button class="button" id="connection-retry" type="button">Retry</button>
+  </div>
   <main>
     <section class="workspace" aria-label="Workspace">
       <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
@@ -328,6 +332,24 @@
       <button class="button" id="canvas-editor-close" type="button">Close</button>
     </div>
     <canvas id="canvas-editor-stage" aria-label="Editable drawing canvas"></canvas>
+  </dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <h2 id="confirm-dialog-title">Please confirm</h2>
+    <p id="confirm-dialog-message"></p>
+    <div class="dialog-controls">
+      <button class="button" id="confirm-dialog-confirm" type="button">Confirm</button>
+      <button class="button" id="confirm-dialog-cancel" type="button">Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="prompt-dialog" aria-labelledby="prompt-dialog-title">
+    <h2 id="prompt-dialog-title">Enter a value</h2>
+    <p id="prompt-dialog-message"></p>
+    <div class="dialog-controls">
+      <label id="prompt-dialog-label" for="prompt-dialog-input">Value</label>
+      <input id="prompt-dialog-input" type="text">
+      <button class="button" id="prompt-dialog-confirm" type="button">Save</button>
+      <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
+    </div>
   </dialog>
     <script type="module" src="./app.mjs"></script>
 </body>
