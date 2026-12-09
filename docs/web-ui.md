@@ -21,7 +21,7 @@ The primary and secondary editors, editor tabs, and other browser tabs share the
 
 - Use **Run expression** to evaluate the editor contents, or highlight code and use **Run selection** to evaluate only that selection.
 - **Split editor** opens a second editor; **Run second expression or selection** evaluates its contents or selection.
-- Use the **+**, **Rename**, **Duplicate**, **Close**, and arrow controls to manage buffers. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
+- Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
 - **More tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view.
 - **Find / replace** searches or replaces text in the active editor.
 - **Open in editor** opens a browser-selected file as a buffer. **Load file** evaluates a browser-selected Scheme file. These actions read the file selected in the browser; they do not let you enter an arbitrary path on the server.
@@ -68,7 +68,7 @@ Paused evaluations are cancelled after five minutes. Cancellation is cooperative
 
 Drag the editor/console divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
 
-**Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
+**Explore** opens examples and the tutorial, help and docs, and the library browser. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
 

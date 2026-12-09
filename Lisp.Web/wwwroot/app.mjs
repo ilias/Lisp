@@ -71,6 +71,15 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
       mobileMenuToggle.setAttribute("aria-expanded", String(open));
       mobileMenuPanel.dataset.open = String(open);
     });
+    document.addEventListener("pointerdown", event => {
+      if (!mobileMenu.contains(event.target)) closeMobileMenu();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && mobileMenuToggle.getAttribute("aria-expanded") === "true") {
+        closeMobileMenu();
+        mobileMenuToggle.focus();
+      }
+    });
     mobileMenu.addEventListener("click", event => {
       if (event.target instanceof Element && event.target.closest(".mobile-menu-panel button")) closeMobileMenu();
     });
