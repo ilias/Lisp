@@ -58,7 +58,7 @@ The standard library is loaded via `init.ss` and includes modular categories:
 
 ## Evaluation Pipeline
 
-All expressions are compiled to bytecode before execution:
+Ordinary expression evaluation follows this path:
 
 ```text
 Input string
@@ -82,9 +82,63 @@ Input string
  Util.Dump()                      →  printed representation
 ```
 
+There are exceptions to this pipeline. Top-level `macro` and `define-syntax`
+forms register macro definitions directly. In the normal `Program.Eval` path,
+an expanded top-level `DEFINE` is handled by `Define.Eval` rather than by a
+top-level bytecode chunk; its value expression is evaluated through the AST
+path, although a lambda value creates a compiled `VmClosure`. Other forms,
+such as `define-library`, can invoke AST evaluation from a VM instruction.
+
 ## Bytecode VM
 
-The interpreter uses a stack-based bytecode VM (`Vm.Execute`) rather than direct AST tree-walking. Every top-level expression, and every `lambda`, is compiled to a `Chunk` of flat instructions before execution.
+Lisp Lab uses this project's own **stack-based Scheme bytecode VM**, implemented
+in C# and hosted by .NET. It is not the .NET Common Language Runtime's IL
+instruction set, and a Scheme `Chunk` is not a .NET assembly. The .NET runtime
+executes the VM's C# dispatch loop; the VM in turn executes Scheme instructions.
+Ordinary expressions are compiled to chunks at evaluation time. Lambda
+bodies are compiled into chunks, including nested prototypes when a lambda is
+compiled within another chunk, and executed when called. Some paths still use
+the AST evaluator as described below.
+
+### Components and data flow
+
+| Component | Responsibility |
+| --- | --- |
+| Reader and macro expander | `Util.Parse` reads Scheme data; `Macro.Check` expands macros before `Expression.Parse` constructs the typed AST. |
+| `BytecodeCompiler` | Walks `Expression` nodes, emits instructions, patches branch targets and builds nested lambda prototypes. |
+| `OpCode` and `Instruction` | An opcode and one integer operand describe each instruction. Operands are indexes, counts, or jump targets depending on the opcode. |
+| `Chunk` | Holds the instruction list, constants, symbols, nested prototypes, primitive delegates, AST nodes, and source metadata for one compiled unit. |
+| `Vm` and `CallFrame` | `Vm.Execute` dispatches instructions using an operand stack and a call-frame stack. Each frame tracks its chunk, program counter, environment, stack base, and debugging/profiling metadata. |
+| `VmClosure` and `Env` | A closure combines a compiled lambda chunk with the environment captured when the lambda is created. Calls extend that environment with parameter bindings. |
+| `Primitive` and AST evaluator | Primitives are C# delegates used for built-in operations; the AST evaluator handles fallback expressions and other special runtime paths. |
+| `InterpreterContext` | Holds runtime context for debugging, profiling, interruption, source information, and execution counters. |
+
+These are in-process runtime components. The browser UI sends requests to the
+web server, which executes Scheme through the same interpreter; the bytecode
+VM does not run inside the browser.
+
+### Chunks, stacks and environments
+
+`Chunk.Code` is a list of `Instruction` values, not a serialized byte stream.
+The operand refers to the appropriate per-chunk table: for example,
+`LOAD_CONST` indexes `Constants`, `LOAD_VAR` indexes `Symbols`, and
+`MAKE_CLOSURE` indexes `Prototypes`. `SourceMap` parallels the instruction
+list, mapping instructions to expressions for disassembly and diagnostics.
+`Params`, `Arity`, `RootExpr`, and `SourceBody` retain lambda and source
+information.
+
+Each `Vm.Execute` invocation starts with a growable operand array and a
+top-level call frame. Instructions push intermediate values, pop operands,
+and leave results on the stack. A call to a `VmClosure` extends the captured
+lexical environment and enters the closure's chunk; a non-tail call pushes a
+frame, while a tail call reuses the current frame. The VM limits its own call
+stack to 10,000 frames. A return restores the caller's stack base and pushes the
+returned value.
+
+`Env` stores bindings by interned symbol. `LocalEnvironment` links to an outer
+environment: lookups and `set!` walk outward until they find the binding.
+Because a closure retains its environment, it can read and update bindings
+after the scope in which it was created has returned.
 
 ### Instruction Set
 
@@ -100,33 +154,66 @@ The interpreter uses a stack-based bytecode VM (`Vm.Execute`) rather than direct
 | `RETURN` | — | Pop return value, restore caller frame, push return value to caller |
 | `MAKE_CLOSURE` | prototype index | Capture current env and compiled prototype, then push `VmClosure` |
 | `CALL` | argc | Call the procedure `argc` positions below the stack top |
-| `TAIL_CALL` | argc | Same as `CALL` but reuse the current call frame |
+| `CALL_LIST` | — | Call a procedure using a prebuilt argument list |
+| `TAIL_CALL` | argc | Call in tail position; reuse the current frame for a `VmClosure` |
+| `TAIL_CALL_LIST` | — | Tail-position call using a prebuilt argument list |
 | `PRIM` | packed `primIdx << 16` with `argc` | Call a built-in C# primitive directly |
+| `PRIM_LIST` | primitive index | Call a primitive using a prebuilt argument list |
 | `DEFINE_LIBRARY` | AST node index | Execute `define-library` form through dedicated VM opcode |
 | `EVAL` | — | Evaluate a runtime datum as Scheme code in the current environment |
 | `INTERP` | AST node index | Fall back to tree-walk evaluation for unsupported forms |
 
-The `INTERP` opcode is a targeted escape hatch for forms that still require AST-driven evaluation at runtime. Most ordinary language features, including quasiquote splices, `try`/`try-cont`, local syntax bindings, `define-library`, dynamic `eval`, and standard procedure calls, stay on the VM path.
+The list-call variants are emitted when call arguments include a `,@` splice;
+the compiler first builds an argument list. `PRIM` packs the primitive index
+into the high 16 bits and the argument count into the low 16 bits. For
+`JUMP_IF_FALSE`, only Scheme `#f` takes the false branch.
 
-### Key Data Structures
+`INTERP` is an escape hatch for expressions not handled by the compiler.
+It evaluates the stored AST node and resolves any resulting tail-call thunks.
+`DEFINE_LIBRARY` also calls the stored AST node's evaluator, even though it
+has its own opcode. `EVAL` compiles and executes a non-null datum in the current
+environment; string values first go through `Program.Eval`. Consequently,
+seeing a VM instruction does not mean every operation it invokes runs
+exclusively in the dispatch loop.
 
-| C# class | Role |
-| --- | --- |
-| `Chunk` | Compiled bytecode unit with instruction list, constant pool, symbol table, nested prototypes, primitive references, and AST fallback nodes |
-| `VmClosure` | A `Closure` subclass that holds a `Chunk` instead of an AST body |
-| `CallFrame` | One entry on the VM call stack: `Chunk`, program counter, `Env`, stack-base index |
-| `BytecodeCompiler` | Static compiler from `Expression` trees to `Chunk` bytecode |
-| `Vm` | Static execution engine with a flat operand array, flat `CallFrame[]` stack, and proper TCO via frame reuse |
+### A small example
+
+Define and inspect an identity function in the REPL:
+
+```scheme
+(define (vm-id x) x)
+:disasm vm-id full
+```
+
+The compiled lambda body loads `x` from its environment (`LOAD_VAR`) and
+returns it (`RETURN`). Conceptually, a call such as `(vm-id 42)` loads the
+procedure and argument, then uses `CALL 1`. The VM binds `x` to `42` in a new
+environment, executes the lambda chunk, and returns `42` to the caller.
+Disassembly also shows source sections and operands; exact formatting and
+indexes depend on the chunk and selected display mode.
 
 ### Tail-Call Optimization (TCO)
 
-`TAIL_CALL` reuses the current `CallFrame` in place: it overwrites the `Chunk`, `Pc`, `Env`, and `StackBase` fields rather than pushing a new frame. This means mutually recursive loops and `named let` loops run in constant stack space regardless of depth.
+For a `VmClosure`, `TAIL_CALL` reuses the current `CallFrame` in place: it overwrites the `Chunk`, `Pc`, `Env`, and `StackBase` fields rather than pushing a new frame. Compiled mutually recursive and `named let` loops can therefore run without growing the VM call stack with each tail call.
 
-For calls through a tree-walk `Closure` or a C# `Primitive`, TCO trampolining is still used. The VM drives the trampoline itself by catching `TailCall` thunks.
+Calls to a tree-walk `Closure` can return `TailCall` tokens, which the VM
+resolves in a trampoline. Primitive calls invoke C# delegates directly rather
+than pushing a VM closure frame. Frame reuse applies to VM closures; it is not
+a guarantee that arbitrary host or AST calls consume no .NET stack space.
 
-### Disassembly
+### Debugging and instrumentation
 
-For the user-facing disassembler workflow and examples, see the [`disasm` section in reference.md](reference.md#disasm--bytecode-disassembler).
+The VM uses source mappings and call-site metadata for Scheme stack traces,
+debugger pauses, and the disassembler. `InterpreterContext` records counters
+such as primitive calls, tail calls, environment frames, `INTERP` execution and
+tree-walk closure calls. Interrupt and cancellation checks occur at recorded
+iterations, including VM closure calls; cancellation is cooperative and cannot
+necessarily interrupt a blocking host call immediately.
+
+Use `:disasm NAME [auto|full|compact]` to inspect a named procedure, and
+`:stats` or `:profile` to inspect runtime behavior. See the [REPL guide](repl.md)
+and the [`disasm` reference](reference.md#disasm--bytecode-disassembler) for
+options and examples.
 
 ## Number Types
 

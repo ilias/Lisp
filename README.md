@@ -17,7 +17,7 @@ For implementation details and contributor-oriented notes, see [docs/architectur
 - Focused REPL guide: `docs/repl.md`
 - Compact examples with source/test mapping: `docs/examples.md`
 - Full language and standard library details: `docs/reference.md`
-- VM/compiler/runtime internals: `docs/architecture.md`
+- VM/compiler/runtime internals: [Architecture and bytecode VM](docs/architecture.md#bytecode-vm)
 - Practical recipes: `docs/reference.md` -> `Cookbook`
 - Feature coverage overview: `docs/reference.md` -> `Compatibility Snapshot`
 
