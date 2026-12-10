@@ -66,7 +66,7 @@ Start with these sections in `tests.ss`:
 - `hash tables`
 - `file system`
 - `define-record-type`
-- `number->string`
+- `number->string`, `number->scientific-string`
 - `base`
 - `string->number`
 - `nan? infinite? finite?`

@@ -589,7 +589,7 @@ Long-running host evaluations can be cancelled with a caller-owned token:
 
 ```csharp
 using var cancellation = new CancellationTokenSource();
-var task = Task.Run(() => host.Eval("(let loop () (loop))", cancellation.Token));
+var task = Task.Run(() => host.Eval("(let loop ((n 0)) (loop n))", cancellation.Token));
 cancellation.Cancel();
 await task;
 ```
@@ -1823,6 +1823,16 @@ Strings are immutable `System.String` values. "Mutating" operations return new s
 (string->number  s radix)      ; integer in given radix, #f on failure
 (number->string  n)            ; shortest round-trip decimal; +nan.0 / +inf.0 / -inf.0
 (number->string  n radix)      ; integer in radix 2 through 36
+(number->scientific-string n)  ; normalized scientific-notation string
+```
+
+`number->scientific-string` retains exact integer digits and uses shortest
+round-trip digits for inexact real values. Rationals and complex components
+are converted to inexact real values before formatting.
+
+```scheme
+(number->scientific-string 315360000) ; => "3.1536e8"
+(number->scientific-string 0.00123)   ; => "1.23e-3"
 ```
 
 **Examples:**
@@ -3186,7 +3196,7 @@ to be shown explicitly.
 
 `(env)` prints every user-defined function that is currently bound in the global environment,
 displayed as a readable `(define ...)` form, along with registered macros displayed as
-`(macro name)`. Each category is sorted alphabetically:
+`(define-syntax ...)` forms. Each category is sorted alphabetically:
 
 ```scheme
 (define (square x) (* x x))
@@ -3198,7 +3208,7 @@ displayed as a readable `(define ...)` form, along with registered macros displa
 ; (define (square x) (* x x))
 ```
 
-Macros are included in the output as `(macro name)` entries:
+Macros are included in the output as reconstructed definitions:
 
 ```scheme
 (define-syntax when
@@ -3206,7 +3216,9 @@ Macros are included in the output as `(macro name)` entries:
     ((_ test body ...) (if test (begin body ...)))))
 
 (env 'when)
-; => (macro when)
+; => (define-syntax when
+;      (syntax-rules ()
+;        ((when test body ...) (if test (begin body ...)))))
 ```
 
 `(env 'name)` restricts output to a single named binding:

@@ -112,6 +112,17 @@
 (check "bit-or"              14      (bit-or 12 6))
 (check "bit-xor"             10      (bit-xor 12 6))
 (check "number->string"      "42"    (number->string 42))
+(check "scientific integer"  "3.1536e8" (number->scientific-string 315360000))
+(check "scientific big integer" "1e30" (number->scientific-string 1000000000000000000000000000000))
+(check "scientific negative" "-3.1536e8" (number->scientific-string -315360000))
+(check "scientific small"    "1.23e-3" (number->scientific-string 0.00123))
+(check "scientific rational" "5e-1" (number->scientific-string 1/2))
+(check "scientific complex"  "3.1536e8-2e3i"
+  (number->scientific-string (make-rectangular 315360000 -2000)))
+(check "scientific imaginary" "2e0i"
+  (number->scientific-string (make-rectangular 0 2)))
+(check "scientific zero" "0e0" (number->scientific-string 0))
+(check "scientific negative infinity" "-inf.0" (number->scientific-string -inf.0))
 (check "string->number int"  42      (string->number "42"))
 (check "string->number fail" #f      (try (string->number "abc") #f))
 (check "exact->inexact"      #t      (real? (exact->inexact 3)))

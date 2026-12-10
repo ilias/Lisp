@@ -285,6 +285,98 @@
 ;; Example: (base 16 255) ==> "ff"
 (define (base b n) (number->string n b))
 
+;; Convert a real value to normalized scientific notation, keeping exact
+;; integer digits and using shortest round-trip digits for inexact values.
+(define (%scientific-real-string n)
+  (let* ((source (if (eqv? (call n 'GetType) (get-type "Lisp.Rational"))
+                     (todouble n)
+                     n))
+         (raw (number->string source))
+         (len (string-length raw))
+         (negative (and (> len 0) (char=? (string-ref raw 0) #\-)))
+         (unsigned (if negative (substring raw 1 len) raw)))
+    (if (or (string=? raw "+nan.0")
+            (string=? raw "+inf.0")
+            (string=? raw "-inf.0"))
+        raw
+        (let* ((exp-pos (let loop ((i 0))
+                          (if (= i (string-length unsigned))
+                              #f
+                              (if (or (char=? (string-ref unsigned i) #\e)
+                                      (char=? (string-ref unsigned i) #\E))
+                                  i
+                                  (loop (+ i 1))))))
+               (mantissa (if exp-pos (substring unsigned 0 exp-pos) unsigned))
+               (exp-text (if exp-pos (substring unsigned (+ exp-pos 1) (string-length unsigned)) "0"))
+               (exp-negative (and (> (string-length exp-text) 0)
+                                  (char=? (string-ref exp-text 0) #\-)))
+               (exp-start (if (and (> (string-length exp-text) 0)
+                                   (or exp-negative (char=? (string-ref exp-text 0) #\+)))
+                              1
+                              0))
+               (explicit-exponent (if (= exp-start (string-length exp-text))
+                                      0
+                                      (* (if exp-negative -1 1)
+                                         (string->number (substring exp-text exp-start (string-length exp-text))))))
+               (dot-pos (let loop ((i 0))
+                          (if (= i (string-length mantissa))
+                              #f
+                              (if (char=? (string-ref mantissa i) #\.)
+                                  i
+                                  (loop (+ i 1))))))
+               (decimal-pos (if dot-pos dot-pos (string-length mantissa)))
+               (digits (list->string
+                         (reverse
+                           (let loop ((i 0) (acc '()))
+                             (if (= i (string-length mantissa))
+                                 acc
+                                 (let ((c (string-ref mantissa i)))
+                                   (loop (+ i 1) (if (char=? c #\.) acc (cons c acc)))))))))
+               (first-nonzero (let loop ((i 0))
+                                (if (= i (string-length digits))
+                                    i
+                                    (if (char=? (string-ref digits i) #\0)
+                                        (loop (+ i 1))
+                                        i)))))
+          (if (= first-nonzero (string-length digits))
+              (string-append (if negative "-" "") "0e0")
+              (let* ((end (let loop ((i (string-length digits)))
+                            (if (and (> i (+ first-nonzero 1))
+                                     (char=? (string-ref digits (- i 1)) #\0))
+                                (loop (- i 1))
+                                i)))
+                     (significand (substring digits first-nonzero end))
+                     (exponent (+ explicit-exponent decimal-pos (- first-nonzero) -1)))
+                (string-append
+                  (if negative "-" "")
+                  (substring significand 0 1)
+                  (if (> (string-length significand) 1)
+                      (string-append "." (substring significand 1 (string-length significand)))
+                      "")
+                  "e"
+                  (number->string exponent))))))))
+
+;; (number->scientific-string n) -- return normalized base-10 scientific notation.
+;; Rationals and complex components are converted to inexact real values.
+(define (number->scientific-string n)
+  (if (not (number? n))
+      (error "number->scientific-string: expected a number" n)
+      (if (and (eqv? (call n 'GetType) (get-type "System.Numerics.Complex"))
+               (not (= (imag-part n) 0.0)))
+          (let ((real (real-part n))
+                (imag (imag-part n)))
+            (if (= real 0.0)
+                (string-append
+                  (if (< imag 0.0) "-" "")
+                  (%scientific-real-string (abs imag))
+                  "i")
+                (string-append
+                  (%scientific-real-string real)
+                  (if (< imag 0.0) "-" "+")
+                  (%scientific-real-string (abs imag))
+                  "i")))
+          (%scientific-real-string n))))
+
 ;; Internal helper: value of character c as a digit in radix, or #f if invalid.
 ;; Uses char->integer (ordinal) comparisons to avoid culture-sensitive char<? ordering.
 (define (%digit-val c radix)
