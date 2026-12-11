@@ -1,10 +1,68 @@
 @baseUrl = http://localhost:5000
+@sessionId = SESSION_ID
+@uri = lisp-web://buffer/demo/primary
 
 ### Ensure a session exists before starting an evaluation
 POST {{baseUrl}}/api/session
 Content-Type: application/json
 
 { "sessionId": null }
+
+### Update an open document and receive reader diagnostics
+POST {{baseUrl}}/api/language/document
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "uri": "{{uri}}",
+  "version": 1,
+  "text": "(define (square n) (* n n))\n(square 4)"
+}
+
+### Get completion suggestions and diagnostics at the cursor
+POST {{baseUrl}}/api/complete
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "prefix": "squ",
+  "uri": "lisp-web://buffer/completion/primary",
+  "version": 1,
+  "text": "(squ)",
+  "line": 0,
+  "character": 4
+}
+
+### Get symbol documentation at the usage
+POST {{baseUrl}}/api/language/hover
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "uri": "{{uri}}",
+  "line": 1,
+  "character": 3
+}
+
+### Find the definition in an open editor buffer
+POST {{baseUrl}}/api/language/definition
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "uri": "{{uri}}",
+  "line": 1,
+  "character": 3
+}
+
+### Close an open editor document
+POST {{baseUrl}}/api/language/document/close
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "uri": "{{uri}}"
+}
 
 ### Evaluate a command in a new session
 POST {{baseUrl}}/api/eval

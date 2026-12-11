@@ -170,6 +170,8 @@
               </select>
               <button class="button" id="toggle-comment" type="button">Toggle comment</button>
               <button class="button" id="complete" type="button">Suggest</button>
+              <button class="button" id="inspect-symbol" type="button" title="Inspect the symbol at the caret (F1)">Symbol info</button>
+              <button class="button" id="go-to-definition" type="button" title="Go to the definition of the symbol at the caret (F12)">Go to definition</button>
               <button class="button" id="format-structure" type="button">Format code</button>
               <button class="button" id="format-code" type="button">Indent code</button>
               <button class="button" id="history-search-open" type="button">Search history</button>
@@ -265,6 +267,14 @@
     <div class="docs-layout">
       <nav id="docs-toc" aria-label="Contents"></nav>
       <article id="docs-content" tabindex="0"></article>
+    </div>
+  </dialog>
+  <dialog id="symbol-info-dialog" aria-labelledby="symbol-info-title">
+    <h2 id="symbol-info-title">Symbol information</h2>
+    <div id="symbol-info-content"></div>
+    <div class="dialog-controls">
+      <button class="button" id="symbol-definition" type="button">Go to definition</button>
+      <button class="button" id="symbol-info-close" type="button">Close</button>
     </div>
   </dialog>
   <dialog id="rename-dialog" aria-labelledby="rename-title">

@@ -11,6 +11,7 @@ For implementation details and contributor-oriented notes, see [docs/architectur
 - New to the project: start here in `README.md`
 - Fast onboarding path: `docs/getting-started.md`
 - Browser REPL interface: `docs/web-ui.md`
+- Editor language server: `docs/language-server.md`
 - Focused language guide: `docs/language.md`
 - Focused standard library guide: `docs/standard-library.md`
 - Focused interop guide: `docs/interop.md`
@@ -55,6 +56,20 @@ dotnet run tests.ss
 ```
 
 At startup, `init.ss` and `lib/` are copied and loaded automatically.
+
+## Editor Language Server
+
+The standalone LSP server provides completion, hover, open-buffer definition
+lookup, and non-evaluating reader diagnostics to compatible editor clients.
+Run it from the repository root:
+
+```sh
+dotnet run --project Lisp.LanguageServer
+```
+
+See the [language server guide](docs/language-server.md) for supported
+capabilities and current limitations. A dedicated VS Code extension is not
+included yet.
 
 ## Web Interface
 

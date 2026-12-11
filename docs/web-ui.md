@@ -34,7 +34,9 @@ Identifier rename is textual: it replaces matching tokens in both editor buffers
 
 Suggestions appear as you type. They include prefix and fuzzy matches; use Up/Down to move, Enter or Tab to accept, Escape to close, and Alt+D to open documentation for the selected suggestion.
 
-The **Problems** panel lists reader diagnostics and the latest located evaluation error in both editors. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
+Use **Symbol info** or F1 to show documentation for the symbol at the caret. **Go to definition** or F12 navigates to a matching definition in any open editor buffer. These language tools synchronize open buffers with the server; they do not evaluate code or inspect unopened files.
+
+The **Problems** panel combines local and server-backed reader diagnostics with the latest located evaluation error in both editors. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
 
 Evaluation errors can include suggested next steps, such as checking an unbound name or argument count. Suggestions are hints, not guaranteed fixes.
 
@@ -82,6 +84,8 @@ On supported browsers, Lisp Lab can be installed from the browser's install menu
 | Ctrl/⌘+G | Go to the next problem |
 | Ctrl/⌘+/ | Toggle line comments |
 | Alt+↑ / Alt+↓ | Browse expression history |
+| F1 | Show symbol information |
+| F12 | Go to definition |
 | Alt+D | Show documentation for the selected completion |
 | Ctrl/⌘+Shift+P | Open the command palette |
 

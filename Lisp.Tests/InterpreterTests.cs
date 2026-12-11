@@ -79,6 +79,31 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void WebLanguageToolsShareDiagnosticsHoverCompletionsAndOpenBufferDefinitions()
+    {
+        var session = new LispSession();
+        const string definitionUri = "lisp-web://buffer/one/primary";
+        const string usageUri = "lisp-web://buffer/two/primary";
+
+        Assert.Empty(session.UpdateLanguageDocument(definitionUri, 1, "(define (square n) (* n n))")!);
+        Assert.Empty(session.UpdateLanguageDocument(usageUri, 1, "(square 4)")!);
+        Assert.True(session.TryFindLanguageDefinition(usageUri, 0, 3, out var definition));
+        Assert.Equal(definitionUri, definition!.Uri);
+        Assert.True(session.TryGetLanguageHover(usageUri, 0, 3, out var hover));
+        Assert.Contains("(define (square n))", hover!.Contents.Value);
+
+        var completions = session.GetLanguageCompletions(usageUri, 2, "(squ)", 0, 4);
+        Assert.Contains(completions!.Items, item => item.Label == "square");
+
+        var diagnostics = session.UpdateLanguageDocument(usageUri, 3, "(+ 1 2))");
+        Assert.Contains(diagnostics!, diagnostic => diagnostic.Message.Contains("Unmatched closing delimiter", StringComparison.Ordinal));
+
+        Assert.True(session.CloseLanguageDocument(definitionUri));
+        Assert.True(session.TryFindLanguageDefinition(usageUri, 0, 3, out var closedDefinition));
+        Assert.Null(closedDefinition);
+    }
+
+    [Fact]
     public async Task WebDebuggerStepOverSkipsCalledProcedureBody()
     {
         var session = new LispSession();

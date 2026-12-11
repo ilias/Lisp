@@ -36,6 +36,8 @@
     <None Remove="Lisp.Tests\**" />
     <Compile Remove="Lisp.Web\**" />
     <None Remove="Lisp.Web\**" />
+    <Compile Remove="Lisp.LanguageServer\**" />
+    <None Remove="Lisp.LanguageServer\**" />
     <None Include="app.config" />
     <Content Include="App.ico" />
     <Content Include="init.ss">

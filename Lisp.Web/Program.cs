@@ -14,6 +14,7 @@ var app = builder.Build();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.MapLanguageToolEndpoints();
 
 app.MapGet("/api/health", () => Results.Ok(new
 {
@@ -118,10 +119,25 @@ app.MapPost("/api/complete", (CompletionRequest request, LispSessionStore store)
     if (!store.TryGet(request.SessionId, out var session))
         return Results.NotFound(new { error = "session not found" });
     
-    var completions = session.GetCompletions(request.Prefix);
-    return completions is null
+    bool hasLanguageContext = request.Uri is not null || request.Text is not null
+        || request.Version is not null || request.Line is not null || request.Character is not null;
+    if (!hasLanguageContext)
+    {
+        var completions = session.GetCompletions(request.Prefix);
+        return completions is null
+            ? Results.Conflict(new { error = "session is evaluating" })
+            : Results.Ok(new CompletionResponse(completions));
+    }
+
+    if (string.IsNullOrWhiteSpace(request.Uri) || request.Text is null || request.Version is null
+        || request.Line is null || request.Character is null)
+        return Results.BadRequest(new { error = "uri, text, version, line, and character are required together" });
+
+    var languageResult = session.GetLanguageCompletions(
+        request.Uri, request.Version.Value, request.Text, request.Line.Value, request.Character.Value);
+    return languageResult is null
         ? Results.Conflict(new { error = "session is evaluating" })
-        : Results.Ok(new CompletionResponse(completions));
+        : Results.Ok(new CompletionResponse(languageResult.Items, languageResult.Diagnostics));
 }).WithName("GetCompletions").WithSummary("Get code completion suggestions for a prefix");
 
 app.MapPost("/api/errors/suggest", (ErrorSuggestionRequest request, LispSessionStore store) =>
@@ -238,7 +254,14 @@ internal sealed record StopRequest(string SessionId, string OperationId);
 /// <summary>Request to resume or stop a paused browser evaluation.</summary>
 internal sealed record DebugRequest(string SessionId, string OperationId, string Action, string? Argument = null);
 /// <summary>Request for code completion suggestions.</summary>
-internal sealed record CompletionRequest(string? SessionId, string Prefix);
+internal sealed record CompletionRequest(
+    string? SessionId,
+    string Prefix,
+    string? Uri = null,
+    string? Text = null,
+    int? Version = null,
+    int? Line = null,
+    int? Character = null);
 /// <summary>A single completion item with documentation and metadata.</summary>
 internal sealed record CompletionItem(string Label, string Kind, string? Detail = null, string? Documentation = null, int SortIndex = 0);
 /// <summary>Request for error suggestions based on an error message.</summary>
@@ -248,7 +271,7 @@ internal sealed record ErrorSuggestion(string Suggestion, string Explanation, do
 /// <summary>Response payload with error suggestions.</summary>
 internal sealed record ErrorSuggestionResponse(IReadOnlyList<ErrorSuggestion> Suggestions);
 /// <summary>Response payload with completion suggestions.</summary>
-internal sealed record CompletionResponse(CompletionItem[] Items);
+internal sealed record CompletionResponse(CompletionItem[] Items, IReadOnlyList<LspDiagnostic>? Diagnostics = null);
 /// <summary>Request to analyze a profile for hot spots and insights.</summary>
 internal sealed record ProfileAnalysisRequest(FunctionProfileReport? Profile);
 /// <summary>Analysis result for performance hotspots.</summary>
@@ -277,6 +300,7 @@ internal sealed class LibraryCatalog
 internal sealed class LispSession
 {
     private readonly InterpreterHost _host;
+    private readonly LanguageService _languageService;
     private readonly object _gate = new();
     private readonly StringWriter _diagnostics = new();
     private readonly TimeSpan _pauseTimeout;
@@ -313,6 +337,7 @@ internal sealed class LispSession
             DiagnosticOutput = _diagnostics,
             DebuggerPauseHandler = OnPause,
         });
+        _languageService = new LanguageService(_host);
     }
 
     public async Task<SessionResult> EvalAsync(string code, bool isFile, CancellationToken cancellationToken, string? fileName = null, string? operationId = null)
@@ -571,6 +596,86 @@ internal sealed class LispSession
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .Take(4096)
                 .ToArray();
+        }
+    }
+
+    public IReadOnlyList<LspDiagnostic>? UpdateLanguageDocument(string uri, int version, string text)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return null;
+
+            _languageService.Change(uri, version, text);
+            return _languageService.GetDiagnostics(uri);
+        }
+    }
+
+    public bool CloseLanguageDocument(string uri)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return false;
+
+            _languageService.Close(uri);
+            return true;
+        }
+    }
+
+    public LanguageCompletionResult? GetLanguageCompletions(
+        string uri, int version, string text, int line, int character)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+                return null;
+
+            _languageService.Change(uri, version, text);
+            var items = _languageService.Complete(uri, line, character)
+                .Select((item, index) => new CompletionItem(
+                    item.Label,
+                    item.Kind switch { 3 => "Function", 14 => "Keyword", _ => "Variable" },
+                    item.Detail,
+                    item.Documentation,
+                    index))
+                .ToArray();
+            return new LanguageCompletionResult(items, _languageService.GetDiagnostics(uri));
+        }
+    }
+
+    public bool TryGetLanguageHover(string uri, int line, int character, out LspHover? hover)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+            {
+                hover = null;
+                return false;
+            }
+
+            hover = _languageService.Hover(uri, line, character);
+            return true;
+        }
+    }
+
+    public bool TryFindLanguageDefinition(string uri, int line, int character, out LspLocation? definition)
+    {
+        lock (_gate)
+        {
+            LastUsedUtc = DateTime.UtcNow;
+            if (_execution != null)
+            {
+                definition = null;
+                return false;
+            }
+
+            definition = _languageService.FindDefinition(uri, line, character);
+            return true;
         }
     }
 

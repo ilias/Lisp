@@ -163,6 +163,9 @@ public class Prim(Primitive prim, Pair? args) : Expression
     public static bool TryGetPrimitive(string name, out Primitive primitive)
         => _allPrimitives.TryGetValue(name, out primitive!);
 
+    public static string? GetDocumentation(string name) =>
+        _primDocs.TryGetValue(name, out var documentation) ? documentation : null;
+
     public static object New_Prim(Pair args)
     {
         var type = Util.GetType(args.car!.ToString()!) ?? throw new LispException($"Unknown type: {args.car}");

@@ -14,6 +14,8 @@ For user-facing language and library behavior, see [reference.md](reference.md).
 ## Source Layout
 
 The source is primarily split between the C# engine under `source/` and the Scheme standard library under `lib/`.
+The standalone stdio language server lives in `Lisp.LanguageServer/`; see
+[language-server.md](language-server.md) for its protocol features and scope.
 
 ### C# Runtime (`source/`)
 

@@ -22,6 +22,10 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const snippet = document.getElementById("snippet");
     const completion = document.getElementById("completion");
     const completionDoc = document.getElementById("completion-doc");
+    const symbolInfoDialog = document.getElementById("symbol-info-dialog");
+    const symbolInfoTitle = document.getElementById("symbol-info-title");
+    const symbolInfoContent = document.getElementById("symbol-info-content");
+    const symbolDefinitionButton = document.getElementById("symbol-definition");
     const findTools = document.getElementById("find-tools");
     const toggleFind = document.getElementById("toggle-find");
     const findText = document.getElementById("find-text");
@@ -43,6 +47,9 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     }
     let buffers = [createBuffer("Tab 1")];
     let currentBuffer = buffers[0];
+    function languageDocumentUri(buffer, editor) {
+      return `lisp-web://buffer/${buffer.id}/${editor === code ? "primary" : "secondary"}`;
+    }
     const editorHistories = new Map([[code, currentBuffer.primaryHistory], [secondaryCode, currentBuffer.secondaryHistory]]);
     const bufferTabs = document.getElementById("buffer-tabs");
     const bufferPanel = document.getElementById("buffer-panel");
@@ -152,6 +159,11 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     let editorErrorMessage = "";
     let secondaryError = null;
     const readerCache = new Map();
+    const languageVersions = new Map();
+    const languageDiagnostics = new Map();
+    const languageSyncTimers = new Map();
+    const languageDirty = new Set();
+    let symbolInfoContext = null;
     let displayedProblems = [];
     let problemsSignature = "";
     let activeConsoleRun = null;
@@ -175,7 +187,8 @@ Use **Examples & tutorial** for runnable samples and a short, checked lesson. Us
 
 - **Run selection** evaluates only highlighted code; without a selection, **Run expression** evaluates the editor contents.
 - **More tools → Suggest** opens matching names. Choose a suggestion with Up/Down, accept with Enter or Tab, dismiss with Escape, or press Alt+D for its documentation.
-- **Problems** lists reader checks and the latest located evaluation error. These checks do not run the code or guarantee that it will evaluate successfully.
+- **Symbol info** or F1 shows documentation for the symbol at the caret; **Go to definition** or F12 navigates across open buffers. These tools do not evaluate code or inspect unopened files.
+- **Problems** lists local and server-backed reader checks and the latest located evaluation error. These checks do not run the code or guarantee that it will evaluate successfully.
 - **Clear output** clears the console, not your definitions. **Reset session** starts fresh and removes the current definitions.
 
 | Shortcut | Action |
@@ -185,6 +198,8 @@ Use **Examples & tutorial** for runnable samples and a short, checked lesson. Us
 | Ctrl/⌘+Enter | Run the selection or expression |
 | Ctrl/⌘+G | Go to the next problem |
 | Ctrl/⌘+/ | Toggle line comments |
+| F1 | Show symbol information |
+| F12 | Go to definition |
 | Alt+↑ / Alt+↓ | Browse expression history |
 | Ctrl/⌘+Shift+P | Open the command palette |
 
@@ -759,6 +774,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       updateHistoryControls();
       updateEditor();
       renderBuffers();
+      scheduleLanguageDocumentSync(code, buffer);
+      scheduleLanguageDocumentSync(secondaryCode, buffer);
       saveDrafts();
     }
 
@@ -814,6 +831,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           confirmLabel: "Close tab",
           destructive: true,
         })) return;
+      closeLanguageDocuments(currentBuffer);
       const index = buffers.indexOf(currentBuffer);
       const next = buffers[index === buffers.length - 1 ? index - 1 : index + 1];
       activateBuffer(next);
@@ -846,6 +864,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           confirmLabel: "Close all",
           destructive: true,
         })) return;
+      for (const buffer of buffers) closeLanguageDocuments(buffer);
       const fresh = createBuffer("Tab 1");
       buffers = [fresh];
       tabMenu.close();
@@ -1028,6 +1047,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       updateExampleControls();
       updateEditor();
       setStatus(message, value ? "busy" : "ready");
+      if (!value && !pause && languageDirty.size) {
+        for (const buffer of buffers) {
+          for (const editor of [code, secondaryCode]) {
+            if (languageDirty.has(languageDocumentUri(buffer, editor)))
+              scheduleLanguageDocumentSync(editor, buffer);
+          }
+        }
+      }
     }
 
     let editableDrawing = null;
@@ -1218,6 +1245,34 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editor.focus();
     }
 
+    function languageVersion(uri, text) {
+      let state = languageVersions.get(uri);
+      if (!state || state.text !== text) {
+        state = { version: (state?.version ?? 0) + 1, text };
+        languageVersions.set(uri, state);
+      }
+      return state.version;
+    }
+
+    function offsetForLanguagePosition(text, position) {
+      let offset = 0;
+      for (let line = 0; line < position.line && offset < text.length; line++) {
+        const newline = text.indexOf("\n", offset);
+        offset = newline < 0 ? text.length : newline + 1;
+      }
+      let lineEnd = text.indexOf("\n", offset);
+      if (lineEnd < 0) lineEnd = text.length;
+      if (lineEnd > offset && text[lineEnd - 1] === "\r") lineEnd--;
+      return Math.min(offset + position.character, lineEnd);
+    }
+
+    function languagePositionAt(text, offset) {
+      const before = text.slice(0, offset);
+      const lines = before.split("\n");
+      const currentLine = lines.at(-1);
+      return { line: lines.length - 1, character: currentLine.endsWith("\r") ? currentLine.length - 1 : currentLine.length };
+    }
+
     function updateEditor() {
       const text = code.value;
       if (text !== analyzedText) {
@@ -1241,7 +1296,21 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         truncated ||= cached.truncated;
         const evaluation = editor === code && editorErrorRange
           ? { ...editorErrorRange, message: editorErrorMessage || "Evaluation error" } : editor === secondaryCode ? secondaryError : null;
-        const issues = evaluation ? [...cached.issues, evaluation] : cached.issues;
+        const uri = languageDocumentUri(currentBuffer, editor);
+        const languageState = languageDiagnostics.get(uri);
+        const serverIssues = languageState?.text === editor.value
+          ? languageState.diagnostics.map(diagnostic => ({
+            start: offsetForLanguagePosition(editor.value, diagnostic.range.start),
+            end: offsetForLanguagePosition(editor.value, diagnostic.range.end),
+            message: diagnostic.message,
+          }))
+          : [];
+        const issues = [...cached.issues];
+        for (const issue of serverIssues) {
+          if (!issues.some(existing => existing.start === issue.start && existing.end === issue.end))
+            issues.push(issue);
+        }
+        if (evaluation) issues.push(evaluation);
         editor.setAttribute("aria-invalid", String(issues.length > 0));
         editor.title = issues.length ? issues[0].message : "";
         for (const issue of issues) {
@@ -2453,11 +2522,166 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
     showStats.addEventListener("click", () => submitExpression(":stats"));
 
+    async function ensureLanguageSession() {
+      if (sessionId) return sessionId;
+      const session = await post("/api/session", { sessionId: null });
+      saveSession(session.sessionId);
+      return sessionId;
+    }
+
+    function applyLanguageDiagnostics(uri, version, text, diagnostics) {
+      const current = languageVersions.get(uri);
+      if (!current || current.version !== version || current.text !== text)
+        return;
+      languageDiagnostics.set(uri, { version, text, diagnostics });
+      languageDirty.delete(uri);
+      updateEditor();
+    }
+
+    async function sendLanguageDocument(uri, version, text) {
+      if (!sessionId || busy) return;
+      const response = await post("/api/language/document", { sessionId, uri, version, text });
+      applyLanguageDiagnostics(uri, version, text, response.diagnostics);
+    }
+
+    function scheduleLanguageDocumentSync(editor, buffer = currentBuffer) {
+      const uri = languageDocumentUri(buffer, editor);
+      const text = buffer === currentBuffer
+        ? editor.value
+        : editor === code ? buffer.primary : buffer.secondary;
+      const version = languageVersion(uri, text);
+      clearTimeout(languageSyncTimers.get(uri));
+      languageSyncTimers.delete(uri);
+      languageDirty.add(uri);
+      if (!sessionId || busy) return;
+
+      languageSyncTimers.set(uri, setTimeout(() => {
+        languageSyncTimers.delete(uri);
+        sendLanguageDocument(uri, version, text).catch(error => {
+          setStatus(`Language diagnostics unavailable: ${error.message}`, "error");
+        });
+      }, 180));
+    }
+
+    function closeLanguageDocuments(buffer) {
+      for (const editor of [code, secondaryCode]) {
+        const uri = languageDocumentUri(buffer, editor);
+        clearTimeout(languageSyncTimers.get(uri));
+        languageSyncTimers.delete(uri);
+        languageVersions.delete(uri);
+        languageDiagnostics.delete(uri);
+        languageDirty.delete(uri);
+        if (sessionId) {
+          post("/api/language/document/close", { sessionId, uri }).catch(error => {
+            setStatus(`Could not close language document: ${error.message}`, "error");
+          });
+        }
+      }
+      updateEditor();
+    }
+
+    async function syncLanguageWorkspace() {
+      if (busy || pause)
+        throw new Error("Finish the current evaluation before using language tools.");
+      await ensureLanguageSession();
+      captureBuffer();
+      const documents = [];
+      for (const buffer of buffers) {
+        for (const editor of [code, secondaryCode]) {
+          const uri = languageDocumentUri(buffer, editor);
+          const text = editor === code ? buffer.primary : buffer.secondary;
+          if (!text && !languageVersions.has(uri)) continue;
+          clearTimeout(languageSyncTimers.get(uri));
+          languageSyncTimers.delete(uri);
+          documents.push({ uri, text, version: languageVersion(uri, text) });
+        }
+      }
+      const results = await Promise.all(documents.map(async ({ uri, text, version }) => {
+        const response = await post("/api/language/document", { sessionId, uri, version, text });
+        applyLanguageDiagnostics(uri, version, text, response.diagnostics);
+      }));
+      updateEditor();
+      return results;
+    }
+
+    async function getLanguageSymbolContext(editor) {
+      await syncLanguageWorkspace();
+      const buffer = currentBuffer;
+      const uri = languageDocumentUri(buffer, editor);
+      const position = languagePositionAt(editor.value, editor.selectionStart);
+      const request = { sessionId, uri, line: position.line, character: position.character };
+      const [hoverResponse, definitionResponse] = await Promise.all([
+        post("/api/language/hover", request),
+        post("/api/language/definition", request),
+      ]);
+      return {
+        hover: hoverResponse.hover,
+        definition: definitionResponse.definition,
+      };
+    }
+
+    async function inspectSymbol(editor = activeEditor) {
+      try {
+        const context = await getLanguageSymbolContext(editor);
+        symbolInfoContext = context;
+        const value = context.hover?.contents?.value;
+        symbolInfoTitle.textContent = "Symbol information";
+        symbolInfoContent.replaceChildren();
+        if (value) symbolInfoContent.append(renderMarkdown(value));
+        else symbolInfoContent.textContent = "No documentation is available at this position.";
+        symbolDefinitionButton.disabled = !context.definition;
+        symbolInfoDialog.showModal();
+      } catch (error) {
+        setStatus(`Symbol information unavailable: ${error.message}`, "error");
+      }
+    }
+
+    function navigateToDefinition(definition) {
+      const match = /^lisp-web:\/\/buffer\/([^/]+)\/(primary|secondary)$/.exec(definition.uri);
+      const buffer = match && buffers.find(item => item.id === match[1]);
+      if (!buffer) {
+        setStatus("The definition is not in an open editor buffer", "error");
+        return;
+      }
+      if (buffer !== currentBuffer) activateBuffer(buffer);
+      const editor = match[2] === "primary" ? code : secondaryCode;
+      const start = offsetForLanguagePosition(editor.value, definition.range.start);
+      const end = offsetForLanguagePosition(editor.value, definition.range.end);
+      editor.focus();
+      editor.setSelectionRange(start, end);
+      editor.scrollIntoView({ block: "nearest" });
+      symbolInfoDialog.close();
+      setStatus(`Definition found in ${buffer.name}`);
+    }
+
+    async function goToDefinition(editor = activeEditor) {
+      try {
+        const context = await getLanguageSymbolContext(editor);
+        if (!context.definition) {
+          setStatus("No open-buffer definition found at this position");
+          return;
+        }
+        navigateToDefinition(context.definition);
+      } catch (error) {
+        setStatus(`Definition lookup unavailable: ${error.message}`, "error");
+      }
+    }
+
+    document.getElementById("inspect-symbol").addEventListener("click", () => inspectSymbol());
+    document.getElementById("go-to-definition").addEventListener("click", () => goToDefinition());
+    symbolDefinitionButton.addEventListener("click", () => {
+      if (symbolInfoContext?.definition)
+        navigateToDefinition(symbolInfoContext.definition);
+    });
+    document.getElementById("symbol-info-close").addEventListener("click", () => symbolInfoDialog.close());
+    symbolInfoDialog.addEventListener("close", () => { symbolInfoContext = null; });
+
     function recordEditor(editor) {
       editorHistories.get(editor).record(editor.value, editor.selectionStart, editor.selectionEnd);
       captureBuffer();
       updateBufferLabel(currentBuffer);
       saveDrafts();
+      scheduleLanguageDocumentSync(editor, currentBuffer);
     }
     function restoreEditor(editor, direction) {
       const snapshot = editorHistories.get(editor)[direction]();
@@ -2467,6 +2691,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       captureBuffer();
       updateBufferLabel(currentBuffer);
       saveDrafts();
+      scheduleLanguageDocumentSync(editor, currentBuffer);
       if (editor === code) {
         editorErrorRange = null;
         errorLocationStatus.textContent = "";
@@ -2478,7 +2703,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editor.addEventListener("focus", () => { activeEditor = editor; });
       editor.addEventListener("input", () => recordEditor(editor));
       editor.addEventListener("keydown", event => {
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
+        if (event.key === "F1") {
+          event.preventDefault();
+          inspectSymbol(editor);
+        } else if (event.key === "F12") {
+          event.preventDefault();
+          goToDefinition(editor);
+        } else if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
           event.preventDefault();
           restoreEditor(editor, event.key.toLowerCase() === "y" || event.shiftKey ? "redo" : "undo");
         } else if ((event.ctrlKey || event.metaKey) && event.key === "/") {
@@ -2736,7 +2967,15 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       // Try to fetch from API if session is active
       if (sessionId && !busy) {
         try {
-          const response = await post("/api/complete", { sessionId, prefix });
+          const uri = languageDocumentUri(currentBuffer, editor);
+          const version = languageVersion(uri, editor.value);
+          const position = languagePositionAt(editor.value, caret);
+          const response = await post("/api/complete", {
+            sessionId, prefix, uri, text: editor.value, version,
+            line: position.line, character: position.character,
+          });
+          if (Array.isArray(response.diagnostics))
+            applyLanguageDiagnostics(uri, version, editor.value, response.diagnostics);
           if (response.items && Array.isArray(response.items)) {
             // Format API completions with descriptive text
             allMatches = response.items.map(item => ({
@@ -2980,6 +3219,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         return;
       }
       setBusy(false);
+      syncLanguageWorkspace().catch(error => {
+        setStatus(`Language diagnostics unavailable: ${error.message}`, "error");
+      });
       code.focus();
     });
 
