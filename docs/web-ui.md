@@ -68,9 +68,9 @@ Paused evaluations are cancelled after five minutes. Cancellation is cooperative
 
 ## Workspace and preferences
 
-Drag the editor/console divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
+On wide screens, the editor and console sit side by side; narrower screens stack them automatically. Drag the divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
 
-**Explore** opens examples and the tutorial, help and docs, and the library browser. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
+The compact **Explore** menu in the top bar opens examples and the tutorial, help and docs, the library browser, and commands. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
 
