@@ -1,7 +1,25 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
-import { completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+import { completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+
+test("symbol examples match the symbol at or just before the caret", () => {
+  const text = "(set-of x)";
+  assert.equal(symbolAt(text, 4), "set-of");
+  assert.equal(symbolAt(text, 7), "set-of");
+  assert.match(symbolExample(symbolAt(text, 4)), /^\(set-of /);
+  assert.equal(symbolAt(text, 0), null);
+  assert.equal(symbolExample("unknown"), null);
+  assert.equal(symbolExample("toString"), null);
+});
+
+test("inserting examples replaces standalone incomplete symbols without overwriting existing calls", () => {
+  const example = symbolExample("set-of");
+  assert.deepEqual(exampleInsertion("  (set-of\r\nnext", 9, "set-of", example),
+    { start: 2, end: 9, text: example });
+  assert.deepEqual(exampleInsertion("(set-of x)", 4, "set-of", example),
+    { start: 10, end: 10, text: `\n${example}` });
+});
 
 test("limits total console lines across entries, prioritizing recent entries", () => {
   const texts = ["old\nentry", "first\r\nsecond\rthird\nfourth", "new\n"];

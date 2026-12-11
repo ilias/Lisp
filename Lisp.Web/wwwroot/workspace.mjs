@@ -5,6 +5,59 @@ export const completions = [
   "pair?", "number?", "string?", "display", "newline", "apply", "call/cc",
 ];
 
+const symbolExamples = {
+  "set-of": "(set-of x (x in '(1 2 3 4)) (even? x))",
+  "if": "(if condition\n    consequent\n    alternative)",
+  "define": "(define (name x)\n  body)",
+  "lambda": "(lambda (x)\n  body)",
+  "let": "(let ((name value))\n  body)",
+  "let*": "(let* ((name value))\n  body)",
+  "cond": "(cond (condition result)\n      (else alternative))",
+  "set!": "(set! name value)",
+  "when": "(when condition\n  expression)",
+  "unless": "(unless condition\n  expression)",
+  "map": "(map (lambda (x) x) '(1 2 3))",
+  "filter": "(filter even? '(1 2 3 4))",
+  "fold-right": "(fold-right + 0 '(1 2 3))",
+  "car": "(car '(a b c))",
+  "cdr": "(cdr '(a b c))",
+  "cons": "(cons 'a '(b c))",
+  "list": "(list 1 2 3)",
+};
+
+export function symbolAt(text, offset) {
+  const delimiter = character => character === undefined || /[\s()[\]"'`,;#]/.test(character);
+  let position = Math.max(0, Math.min(offset, text.length));
+  if (delimiter(text[position])) {
+    if (position === 0 || delimiter(text[position - 1])) return null;
+    position--;
+  }
+  let start = position;
+  let end = position + 1;
+  while (start > 0 && !delimiter(text[start - 1])) start--;
+  while (end < text.length && !delimiter(text[end])) end++;
+  return text.slice(start, end);
+}
+
+export function symbolExample(name) {
+  return Object.hasOwn(symbolExamples, name) ? symbolExamples[name] : null;
+}
+
+export function exampleInsertion(text, offset, name, example) {
+  const lineStart = offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1;
+  const nextLine = text.indexOf("\n", offset);
+  let lineEnd = nextLine < 0 ? text.length : nextLine;
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  if (lineEnd > lineStart && text[lineEnd - 1] === "\r") lineEnd--;
+  const line = text.slice(lineStart, lineEnd);
+  const indent = /^\s*/.exec(line)[0];
+  const snippet = example.replace(/\n/g, `${newline}${indent}`);
+  const standalone = [name, `(${name}`, `(${name})`].includes(line.trim());
+  return standalone
+    ? { start: lineStart + indent.length, end: lineEnd, text: snippet }
+    : { start: lineEnd, end: lineEnd, text: `${newline}${indent}${snippet}` };
+}
+
 export function shortcutFromEvent(event) {
   if (event.isComposing || event.getModifierState?.("AltGraph")
     || ["Control", "Meta", "Alt", "Shift", "Dead", "Unidentified"].includes(event.key)) return null;

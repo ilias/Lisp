@@ -272,7 +272,12 @@
   <dialog id="symbol-info-dialog" aria-labelledby="symbol-info-title">
     <h2 id="symbol-info-title">Symbol information</h2>
     <div id="symbol-info-content"></div>
+    <div id="symbol-example" hidden>
+      <h3>Example template</h3>
+      <pre><code id="symbol-example-code"></code></pre>
+    </div>
     <div class="dialog-controls">
+      <button class="button" id="symbol-example-insert" type="button" hidden>Insert example</button>
       <button class="button" id="symbol-definition" type="button">Go to definition</button>
       <button class="button" id="symbol-info-close" type="button">Close</button>
     </div>
@@ -390,6 +395,6 @@
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>
   </dialog>
-    <script type="module" src="./app.mjs"></script>
+    <script type="module" src="./app.mjs?v=3"></script>
 </body>
 </html>

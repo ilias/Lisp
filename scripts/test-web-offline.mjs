@@ -31,7 +31,9 @@ test("offline shell caches static assets but never intercepts session APIs", asy
   await installed;
   assert.ok(instance.precached.includes("http://localhost:5000/"));
   assert.ok(instance.precached.includes("http://localhost:5000/icon-192.png"));
-  assert.ok(instance.precached.includes("http://localhost:5000/workspace.mjs?v=2"));
+  assert.ok(instance.precached.includes("http://localhost:5000/workspace.mjs?v=3"));
+  assert.ok(instance.precached.includes("http://localhost:5000/session-api.mjs?v=3"));
+  assert.ok(instance.precached.includes("http://localhost:5000/app.mjs?v=3"));
   assert.ok(instance.precached.every(url => !new URL(url).pathname.startsWith("/api/")));
 
   let intercepted = false;

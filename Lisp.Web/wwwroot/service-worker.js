@@ -1,8 +1,8 @@
-const CACHE = "lisp-lab-shell-v1";
+const CACHE = "lisp-lab-shell-v2";
 const SCOPE = new URL(self.registration.scope);
 const ASSETS = [
-  "./", "./app.css", "./app.mjs", "./connection.mjs", "./docs.mjs",
-  "./editor.mjs", "./session-api.mjs", "./ui.mjs", "./workspace.mjs?v=2",
+  "./", "./app.css", "./app.mjs?v=3", "./connection.mjs", "./docs.mjs",
+  "./editor.mjs", "./session-api.mjs?v=3", "./ui.mjs", "./workspace.mjs?v=3",
   "./vendor/editor.css", "./vendor/editor.js", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png",
 ].map(path => new URL(path, SCOPE).href);

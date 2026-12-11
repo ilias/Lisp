@@ -34,7 +34,7 @@ Identifier rename is textual: it replaces matching tokens in both editor buffers
 
 Suggestions appear as you type. They include prefix and fuzzy matches; use Up/Down to move, Enter or Tab to accept, Escape to close, and Alt+D to open documentation for the selected suggestion.
 
-Use **Symbol info** or F1 to show documentation for the symbol at the caret. **Go to definition** or F12 navigates to a matching definition in any open editor buffer. These language tools synchronize open buffers with the server; they do not evaluate code or inspect unopened files.
+Use **Symbol info** or F1 to show documentation for the symbol at the caret, including built-in procedures and macros such as `set-of`. When an example template is available, insert it without evaluating it: a standalone symbol is replaced, otherwise the example is added after the current line. **Go to definition** or F12 navigates to a matching definition in any open editor buffer. These language tools synchronize open buffers with the server; they do not evaluate code or inspect unopened files.
 
 The **Problems** panel combines local and server-backed reader diagnostics with the latest located evaluation error in both editors. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
 

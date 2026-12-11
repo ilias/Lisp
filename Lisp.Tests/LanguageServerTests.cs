@@ -55,6 +55,42 @@ public sealed class LanguageServerTests
     }
 
     [Fact]
+    public void CompletionAndHoverIncludeStartupAndSessionMacros()
+    {
+        var host = CreateHost();
+        var service = new LanguageService(host);
+        const string uri = "file:///workspace/macros.ss";
+        service.Open(uri, 1, "(set-");
+        var macro = Assert.Single(service.Complete(uri, 0, 5), item => item.Label == "set-of");
+        Assert.Equal(14, macro.Kind);
+        Assert.Contains("comprehension", macro.Documentation);
+
+        service.Change(uri, 2, "(set-of x (x in '(1 2)))");
+        Assert.Contains("comprehension", service.Hover(uri, 0, 4)!.Contents.Value);
+
+        host.Eval(";; Produce its argument.\n(macro my-template () ((_ x) x))");
+        service.Change(uri, 3, "(my-tem");
+        Assert.Contains(service.Complete(uri, 0, 7), item => item.Label == "my-template");
+        service.Change(uri, 4, "(my-template 1)");
+        Assert.Contains("Produce its argument", service.Hover(uri, 0, 5)!.Contents.Value);
+    }
+
+    [Fact]
+    public void CompletionAndHoverIncludePunctuationPrefixedLibraryFunctions()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/numbers.ss";
+        service.Open(uri, 1, "!");
+
+        var completions = service.Complete(uri, 0, 1);
+        Assert.Contains(completions, item => item.Label == "!");
+        Assert.Contains(completions, item => item.Label == "!f");
+
+        service.Change(uri, 2, "(!f 5)");
+        Assert.Contains("factorial", service.Hover(uri, 0, 2)!.Contents.Value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void DiagnosticsIgnoreDelimitersInStringsAndCommentsAndReportMalformedInput()
     {
         var service = new LanguageService(CreateHost());

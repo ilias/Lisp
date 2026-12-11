@@ -50,6 +50,13 @@ public sealed class LanguageService(InterpreterHost host)
                 GetValueDocumentation(value));
         }
 
+        foreach (var symbol in host.Program.Context.Macros.Keys)
+        {
+            string name = symbol.ToString()!;
+            host.Program.Context.MacroDocComments.TryGetValue(symbol, out var documentation);
+            candidates[name] = new CompletionCandidate(name, 14, "Scheme macro", documentation);
+        }
+
         foreach (var keyword in Keywords)
             candidates.TryAdd(keyword, new CompletionCandidate(keyword, 14, "Scheme special form", null));
 
@@ -98,6 +105,16 @@ public sealed class LanguageService(InterpreterHost host)
                 ? $"```scheme\n{definition.Signature}\n```"
                 : $"```scheme\n{definition.Signature}\n```\n\n{definition.Documentation}";
             return new LspHover(new LspMarkupContent("markdown", detail), definition.Range);
+        }
+
+        var macro = host.Program.Context.Macros.Keys.FirstOrDefault(symbol => symbol.ToString() == word);
+        if (macro is not null)
+        {
+            host.Program.Context.MacroDocComments.TryGetValue(macro, out var documentation);
+            var detail = $"**Scheme macro** `{word}`";
+            if (!string.IsNullOrWhiteSpace(documentation))
+                detail += $"\n\n```scheme\n{documentation.Trim()}\n```";
+            return new LspHover(new LspMarkupContent("markdown", detail));
         }
 
         if (Keywords.Contains(word))

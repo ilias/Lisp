@@ -1,7 +1,7 @@
 import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=2";
-    import { postJson as post } from "./session-api.mjs";
+    import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=3";
+    import { postJson as post, createSessionEnsurer } from "./session-api.mjs?v=3";
     import { showConfirm, showPrompt, showToast } from "./ui.mjs";
     import { createConnectionMonitor } from "./connection.mjs";
 
@@ -26,6 +26,9 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const symbolInfoTitle = document.getElementById("symbol-info-title");
     const symbolInfoContent = document.getElementById("symbol-info-content");
     const symbolDefinitionButton = document.getElementById("symbol-definition");
+    const symbolExamplePanel = document.getElementById("symbol-example");
+    const symbolExampleCode = document.getElementById("symbol-example-code");
+    const symbolExampleInsert = document.getElementById("symbol-example-insert");
     const findTools = document.getElementById("find-tools");
     const toggleFind = document.getElementById("toggle-find");
     const findText = document.getElementById("find-text");
@@ -2522,12 +2525,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
     showStats.addEventListener("click", () => submitExpression(":stats"));
 
-    async function ensureLanguageSession() {
-      if (sessionId) return sessionId;
-      const session = await post("/api/session", { sessionId: null });
-      saveSession(session.sessionId);
-      return sessionId;
-    }
+    const ensureLanguageSession = createSessionEnsurer({
+      getSessionId: () => sessionId,
+      saveSession,
+      onExpired: () => {
+        setStatus("Previous session expired; a fresh session is ready");
+        showToast("Previous session expired; a fresh session was created", { type: "info" });
+      },
+    });
 
     function applyLanguageDiagnostics(uri, version, text, diagnostics) {
       const current = languageVersions.get(uri);
@@ -2605,16 +2610,25 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     }
 
     async function getLanguageSymbolContext(editor) {
-      await syncLanguageWorkspace();
       const buffer = currentBuffer;
+      const text = editor.value;
+      const offset = editor.selectionStart;
+      await syncLanguageWorkspace();
+      if (buffer !== currentBuffer || editor.value !== text || editor.selectionStart !== offset)
+        throw new Error("The editor changed; try again.");
       const uri = languageDocumentUri(buffer, editor);
-      const position = languagePositionAt(editor.value, editor.selectionStart);
+      const position = languagePositionAt(text, offset);
       const request = { sessionId, uri, line: position.line, character: position.character };
       const [hoverResponse, definitionResponse] = await Promise.all([
         post("/api/language/hover", request),
         post("/api/language/definition", request),
       ]);
       return {
+        buffer,
+        editor,
+        text,
+        offset,
+        symbol: symbolAt(text, offset),
         hover: hoverResponse.hover,
         definition: definitionResponse.definition,
       };
@@ -2625,10 +2639,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         const context = await getLanguageSymbolContext(editor);
         symbolInfoContext = context;
         const value = context.hover?.contents?.value;
-        symbolInfoTitle.textContent = "Symbol information";
+        const example = symbolExample(context.symbol);
+        symbolInfoTitle.textContent = context.symbol ? `Symbol information: ${context.symbol}` : "Symbol information";
         symbolInfoContent.replaceChildren();
         if (value) symbolInfoContent.append(renderMarkdown(value));
         else symbolInfoContent.textContent = "No documentation is available at this position.";
+        symbolExamplePanel.hidden = !example;
+        symbolExampleInsert.hidden = !example;
+        symbolExampleCode.textContent = example ?? "";
         symbolDefinitionButton.disabled = !context.definition;
         symbolInfoDialog.showModal();
       } catch (error) {
@@ -2669,6 +2687,19 @@ Evaluations run on the server. Use this interface only with code you trust, espe
 
     document.getElementById("inspect-symbol").addEventListener("click", () => inspectSymbol());
     document.getElementById("go-to-definition").addEventListener("click", () => goToDefinition());
+    symbolExampleInsert.addEventListener("click", () => {
+      const context = symbolInfoContext;
+      const example = context && symbolExample(context.symbol);
+      if (!example || context.buffer !== currentBuffer || context.editor.value !== context.text) {
+        setStatus("The editor changed; request symbol information again", "error");
+        return;
+      }
+      const insertion = exampleInsertion(context.text, context.offset, context.symbol, example);
+      context.editor.setRangeText(insertion.text, insertion.start, insertion.end, "end");
+      symbolInfoDialog.close();
+      editorChanged(context.editor);
+      setStatus("Example inserted without running it");
+    });
     symbolDefinitionButton.addEventListener("click", () => {
       if (symbolInfoContext?.definition)
         navigateToDefinition(symbolInfoContext.definition);
@@ -2902,6 +2933,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       findStatus.textContent = `Replaced ${parts.length - 1} matches.`;
     });
     let completionContext = null;
+    let completionRequest = 0;
     function hideSuggestions() {
       completion.hidden = true;
       completionDoc.hidden = true;
@@ -2954,8 +2986,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editorChanged(editor);
     }
     async function updateSuggestions(editor) {
+      const request = ++completionRequest;
+      const buffer = currentBuffer;
+      const text = editor.value;
       const caret = editor.selectionStart;
-      const prefix = /[^\s()[\]";'`,]*$/.exec(editor.value.slice(0, caret))[0];
+      const prefix = /[^\s()[\]";'`,]*$/.exec(text.slice(0, caret))[0];
       
       if (editor.selectionEnd !== caret || !prefix) {
         hideSuggestions();
@@ -2963,21 +2998,21 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
       
       let allMatches = [];
-      
-      // Try to fetch from API if session is active
-      if (sessionId && !busy) {
+      if (!busy && !pause) {
         try {
-          const uri = languageDocumentUri(currentBuffer, editor);
-          const version = languageVersion(uri, editor.value);
-          const position = languagePositionAt(editor.value, caret);
+          await ensureLanguageSession();
+          if (request !== completionRequest || currentBuffer !== buffer || editor.value !== text
+            || editor.selectionStart !== caret || editor.selectionEnd !== caret) return 0;
+          const uri = languageDocumentUri(buffer, editor);
+          const version = languageVersion(uri, text);
+          const position = languagePositionAt(text, caret);
           const response = await post("/api/complete", {
-            sessionId, prefix, uri, text: editor.value, version,
+            sessionId, prefix, uri, text, version,
             line: position.line, character: position.character,
           });
           if (Array.isArray(response.diagnostics))
-            applyLanguageDiagnostics(uri, version, editor.value, response.diagnostics);
+            applyLanguageDiagnostics(uri, version, text, response.diagnostics);
           if (response.items && Array.isArray(response.items)) {
-            // Format API completions with descriptive text
             allMatches = response.items.map(item => ({
               label: item.label,
               kind: item.kind,
@@ -2986,18 +3021,18 @@ Evaluations run on the server. Use this interface only with code you trust, espe
             }));
           }
         } catch (error) {
-          // Fall back to static completions if API fails
-          allMatches = completionMatches(editor.value, caret, [...symbolNames], completionUsage).map(label => ({
-            label, kind: "Variable", text: label
-          }));
+          if (request === completionRequest)
+            setStatus(`Server suggestions unavailable: ${error.message}`, "error");
         }
-      } else {
-        // Use static completions when no session
-        allMatches = completionMatches(editor.value, caret, [...symbolNames], completionUsage).map(label => ({
-          label, kind: "Variable", text: label
-        }));
       }
-      
+
+      if (request !== completionRequest || currentBuffer !== buffer || editor.value !== text
+        || editor.selectionStart !== caret || editor.selectionEnd !== caret) return 0;
+      const seen = new Set(allMatches.map(item => item.label));
+      for (const label of completionMatches(text, caret, [...symbolNames], completionUsage)) {
+        if (!seen.has(label)) allMatches.push({ label, kind: "Variable", text: label });
+      }
+
       const matches = allMatches.slice(0, 30);
       hideSuggestions();
       completion.replaceChildren();
@@ -3082,7 +3117,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           return;
         }
       }
-      const matches = updateSuggestions(activeEditor);
+      const matches = await updateSuggestions(activeEditor);
       if (matches) activeEditor.focus();
       else setStatus("No suggestions for the current prefix");
     });

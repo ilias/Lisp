@@ -1,6 +1,32 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { showConfirm, showPrompt } from "../Lisp.Web/wwwroot/ui.mjs";
+import { createSessionEnsurer } from "../Lisp.Web/wwwroot/session-api.mjs";
+
+test("language tools renew an expired session and share concurrent requests", async () => {
+  const previousFetch = globalThis.fetch;
+  let sessionId = "expired";
+  let requests = 0;
+  let expired = 0;
+  globalThis.fetch = async (url, options) => {
+    requests++;
+    assert.equal(url, "/api/session");
+    assert.equal(JSON.parse(options.body).sessionId, "expired");
+    return { ok: true, json: async () => ({ sessionId: "fresh" }) };
+  };
+  try {
+    const ensure = createSessionEnsurer({
+      getSessionId: () => sessionId,
+      saveSession: id => { sessionId = id; },
+      onExpired: () => { expired++; },
+    });
+    assert.deepEqual(await Promise.all([ensure(), ensure()]), ["fresh", "fresh"]);
+    assert.equal(requests, 1);
+    assert.equal(expired, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 class Element extends EventTarget {
   classList = { toggle() {} };
