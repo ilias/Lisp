@@ -70,7 +70,12 @@ app.MapPost("/api/stop", (StopRequest request, LispSessionStore store) =>
 
 app.MapGet("/api/docs/{name}", async (string name, CancellationToken cancellationToken) =>
 {
-    string[] allowed = ["web-ui", "getting-started", "language", "standard-library", "repl", "examples", "reference", "interop", "embedding", "architecture"];
+    string[] allowed =
+    [
+        "index", "getting-started", "web-ui", "language-server", "language", "standard-library",
+        "repl", "examples", "reference", "interop", "embedding", "architecture",
+        "api-reference", "autocomplete", "autocomplete-quick-reference"
+    ];
     if (!allowed.Contains(name, StringComparer.Ordinal))
         return Results.NotFound();
     var path = Path.Combine(AppContext.BaseDirectory, "docs", name + ".md");

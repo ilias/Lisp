@@ -9,9 +9,12 @@ For implementation details and contributor-oriented notes, see [docs/architectur
 ## Documentation Map
 
 - New to the project: start here in `README.md`
+- Complete documentation catalog: [`docs/index.md`](docs/index.md)
 - Fast onboarding path: `docs/getting-started.md`
 - Browser REPL interface: `docs/web-ui.md`
 - Editor language server: `docs/language-server.md`
+- Web API and autocomplete: `docs/api-reference.md`, `docs/autocomplete.md`
+- Autocomplete quick reference: `docs/autocomplete-quick-reference.md`
 - Focused language guide: `docs/language.md`
 - Focused standard library guide: `docs/standard-library.md`
 - Focused interop guide: `docs/interop.md`

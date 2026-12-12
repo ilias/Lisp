@@ -1,4 +1,4 @@
-const CACHE = "lisp-lab-shell-v3";
+const CACHE = "lisp-lab-shell-v4";
 const SCOPE = new URL(self.registration.scope);
 const ASSETS = [
   "./", "./app.css?v=4", "./app.mjs?v=4", "./connection.mjs", "./docs.mjs",

@@ -222,12 +222,16 @@ Evaluations run on the server. Use this interface only with code you trust, espe
 
 ## Explore the guides
 
+- [Documentation index](index.md) — all project guides and references
 - [Web UI guide](web-ui.md) — editors, results, debugger, settings, and file workflows
 - [Getting started](getting-started.md) — language basics and running the interpreter
+- [Language server guide](language-server.md) — editor capabilities and limitations
 - [REPL guide](repl.md) — commands, debugging, tracing, and profiling
 - [Language guide](language.md) and [standard library](standard-library.md)
 - [Examples](examples.md) and the full [reference](reference.md)
-- [Interop](interop.md), [embedding](embedding.md), and [architecture](architecture.md)`;
+- [Interop](interop.md), [embedding](embedding.md), and [architecture](architecture.md)
+- [HTTP API reference](api-reference.md) and [autocomplete guide](autocomplete.md)
+- [Autocomplete quick reference](autocomplete-quick-reference.md)`;
 
     async function showDocs() {
       const selected = docsSelect.value;
