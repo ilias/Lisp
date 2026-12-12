@@ -609,6 +609,36 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void DisassemblyShowsOperandStackDepthAtEachInstruction()
+    {
+        var host = CreateHost();
+        host.Eval("(define (disasm-depth f x) (+ (f x) 1))");
+        host.Eval("(define (disasm-depth-branch x) (if x 1 2))");
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+
+        try
+        {
+            Console.SetOut(output);
+            host.Eval("(disasm disasm-depth 'full)");
+            host.Eval("(disasm disasm-depth-branch 'full)");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var instructions = output.ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(fields => fields.Length >= 4 && int.TryParse(fields[0], out _))
+            .ToArray();
+
+        Assert.Equal(["0", "1", "2", "1", "2", "1"], instructions.Take(6).Select(fields => fields[3]));
+        Assert.Equal(["0", "1", "0", "1", "--", "0", "1"], instructions.Skip(6).Select(fields => fields[3]));
+    }
+
+    [Fact]
     public void ParsesInclusiveIntegerRangeListLiterals()
     {
         var host = CreateHost();

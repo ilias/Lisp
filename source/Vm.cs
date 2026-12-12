@@ -855,9 +855,9 @@ public static class Vm
         return $"{dir} {signed}";
     }
 
-    private static string GetStackEffect(Instruction instruction)
+    private static int? GetStackDelta(Instruction instruction)
     {
-        int? effect = instruction.Op switch
+        return instruction.Op switch
         {
             OpCode.LOAD_CONST or OpCode.LOAD_VAR or OpCode.MAKE_CLOSURE
                 or OpCode.DEFINE_LIBRARY or OpCode.INTERP => 1,
@@ -869,15 +869,85 @@ public static class Vm
             OpCode.PRIM => 1 - Instruction.UnpackPrimOperand(instruction.Operand).Argc,
             _ => null,
         };
+    }
 
+    private static string GetStackEffect(Instruction instruction)
+    {
+        int? effect = GetStackDelta(instruction);
         return effect switch
         {
             > 0 => $"+{effect}",
             0 => "0",
-            < 0 => effect.Value.ToString(),
+            < 0 => effect!.Value.ToString(),
             _ => "  ",
         };
     }
+
+    private const int UnreachableStackDepth = int.MinValue;
+    private const int InconsistentStackDepth = int.MinValue + 1;
+
+    private static int[] CollectStackDepths(Chunk chunk)
+    {
+        int[] depths = Enumerable.Repeat(UnreachableStackDepth, chunk.Code.Count).ToArray();
+        if (depths.Length == 0)
+            return depths;
+
+        Queue<int> pending = new();
+        depths[0] = 0;
+        pending.Enqueue(0);
+
+        void MergeDepth(int target, int depth)
+        {
+            if (target < 0 || target >= depths.Length)
+                return;
+
+            int current = depths[target];
+            if (current == UnreachableStackDepth)
+            {
+                depths[target] = depth;
+                pending.Enqueue(target);
+            }
+            else if (current != InconsistentStackDepth
+                && (depth == InconsistentStackDepth || current != depth))
+            {
+                depths[target] = InconsistentStackDepth;
+                pending.Enqueue(target);
+            }
+        }
+
+        while (pending.TryDequeue(out int pc))
+        {
+            var instruction = chunk.Code[pc];
+            int depth = depths[pc];
+            int? delta = GetStackDelta(instruction);
+            int nextDepth = depth == InconsistentStackDepth || delta == null
+                ? InconsistentStackDepth
+                : depth + delta.Value;
+
+            if (instruction.Op == OpCode.JUMP)
+            {
+                MergeDepth(instruction.Operand, nextDepth);
+            }
+            else if (instruction.Op == OpCode.JUMP_IF_FALSE)
+            {
+                MergeDepth(instruction.Operand, nextDepth);
+                MergeDepth(pc + 1, nextDepth);
+            }
+            else if (instruction.Op is not (OpCode.RETURN or OpCode.TAIL_CALL or OpCode.TAIL_CALL_LIST))
+            {
+                MergeDepth(pc + 1, nextDepth);
+            }
+        }
+
+        return depths;
+    }
+
+    private static string FormatStackDepth(int depth) => depth switch
+    {
+        UnreachableStackDepth => "--",
+        InconsistentStackDepth => "?",
+        _ => depth.ToString(),
+    };
 
     private static string FormatConstantValue(object? value)
     {
@@ -934,7 +1004,7 @@ public static class Vm
         {
             ConsoleOutput.WriteLineSegments(
             [
-                new(indent + "  Columns: PC  OPCODE  FX  DETAILS", ConsoleColor.DarkGray),
+                new(indent + "  Columns: PC  OPCODE  FX  SP  DETAILS", ConsoleColor.DarkGray),
             ]);
             ConsoleOutput.WriteLineSegments(
             [
@@ -946,6 +1016,11 @@ public static class Vm
             [
                 new(indent + "  Net stack effect", ConsoleColor.DarkYellow),
                 new(": +N = net push N values, -N = net pop N values, 0 = no change", ConsoleColor.DarkGray),
+            ]);
+            ConsoleOutput.WriteLineSegments(
+            [
+                new(indent + "  SP", ConsoleColor.DarkYellow),
+                new(": operand-stack depth on entry to the instruction; ? = inconsistent paths, -- = unreachable", ConsoleColor.DarkGray),
             ]);
             if (compact)
             {
@@ -959,14 +1034,15 @@ public static class Vm
 
         ConsoleOutput.WriteLineSegments(
         [
-            new(indent + "  PC    OP               FX   DETAILS", ConsoleColor.DarkGray),
+            new(indent + "  PC    OP               FX   SP   DETAILS", ConsoleColor.DarkGray),
         ]);
         ConsoleOutput.WriteLineSegments(
         [
-            new(indent + "  ----  ----------------  ---  -------", ConsoleColor.DarkGray),
+            new(indent + "  ----  ----------------  ---  ---  -------", ConsoleColor.DarkGray),
         ]);
 
         Expression? currentSource = null;
+        int[] stackDepths = CollectStackDepths(chunk);
 
         for (int i = 0; i < chunk.Code.Count; i++)
         {
@@ -1003,6 +1079,8 @@ public static class Vm
                 new(compact ? GetOpcodeAlias(instr.Op) : GetOpcodeDescription(instr.Op), ConsoleColor.Cyan),
                 new("  ", ConsoleColor.DarkGray),
                 new(GetStackEffect(instr).PadLeft(3), ConsoleColor.DarkYellow),
+                new("  ", ConsoleColor.DarkGray),
+                new(FormatStackDepth(stackDepths[i]).PadLeft(3), ConsoleColor.DarkYellow),
                 new("  ", ConsoleColor.DarkGray),
             ];
             switch (instr.Op)

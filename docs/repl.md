@@ -142,6 +142,7 @@ Best when primitive calls are extremely frequent and full per-call output is too
 - `PC` instruction index
 - opcode column in readable long form or compact aliases (`ldc`, `ldv`, `jmp`, `ret`, ...)
 - net stack effect (`+1`, `-1`, `0`); calls and primitive invocations account for their argument counts
+- operand-stack depth (`SP`) on entry to each instruction, relative to the chunk's entry; `?` indicates conflicting depths at a control-flow join and `--` marks unreachable instructions
 - labeled operands (`const[N]`/`c[N]`, `sym[N]`/`s[N]`, `target=LNNNN`)
 
 Disassembly mode can be selected per call:
