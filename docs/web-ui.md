@@ -32,11 +32,11 @@ Identifier rename is textual: it replaces matching tokens in both editor buffers
 
 ## Completion and problems
 
-Suggestions appear as you type. They include prefix and fuzzy matches; use Up/Down to move, Enter or Tab to accept, Escape to close, and Alt+D to open documentation for the selected suggestion.
+Suggestions appear as you type. The selected suggestion shows its signature, documentation, and example when available. They include prefix and fuzzy matches; use Up/Down to move, Enter or Tab to accept, Escape to close, and Alt+D to open details for the selected suggestion.
 
-Use **Symbol info** or F1 to show documentation for the symbol at the caret, including built-in procedures and macros such as `set-of`. When an example template is available, insert it without evaluating it: a standalone symbol is replaced, otherwise the example is added after the current line. **Go to definition** or F12 navigates to a matching definition in any open editor buffer. These language tools synchronize open buffers with the server; they do not evaluate code or inspect unopened files.
+Use **Symbol info** or F1 to show documentation for the symbol at the caret, including built-in procedures and macros such as `set-of`. Documentation may include argument descriptions where provided by the library. When an example template is available, insert it without evaluating it: a standalone symbol is replaced, otherwise the example is added after the current line. For a known macro, **Expand form** shows the expansion of the complete call at the caret; if only a template is available, **Expand example** expands that template. Expansion uses the current session's macro definitions, so evaluate a new macro definition first. It does not evaluate the resulting code and also appears in the console history. **Go to definition** or F12 navigates to a matching definition in any open editor buffer. These language tools synchronize open buffers with the server; they do not inspect unopened files.
 
-The **Problems** panel combines local and server-backed reader diagnostics with the latest located evaluation error in both editors. Reader checks do not execute code and are not a complete syntax or semantic analysis. **Next problem** moves to the next listed issue.
+The **Problems** panel combines reader errors, best-effort semantic warnings, and the latest located evaluation error in both editors. Warnings can flag possibly unbound names, known procedure argument counts, and some malformed forms. They use session bindings and open buffers, but cannot account for every macro, unopened file, or runtime change; they do not execute code. **Next problem** moves to the next listed issue.
 
 Evaluation errors can include suggested next steps, such as checking an unbound name or argument count. Suggestions are hints, not guaranteed fixes.
 

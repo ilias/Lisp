@@ -142,12 +142,15 @@
   .bracket-match { color: #fff; background: #536d59; border-radius: 2px; }
   .bracket-unmatched { color: #fff; background: #9c4a46; border-radius: 2px; }
   .error-location { color: #fff; background: #8d3935; text-decoration: underline wavy var(--red); text-underline-offset: 2px; }
+  .warning-problem { text-decoration: underline wavy #c48b23; text-underline-offset: 2px; }
   #code::placeholder { color: var(--muted); }
   .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
   .editor-tools select, .find-tools input, #completion { min-width: 0; max-width: 13rem; padding: .35rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--button-bg); }
   #completion { position: fixed; z-index: 20; width: 13rem; max-width: calc(100vw - 1rem); box-shadow: 0 6px 20px #0008; }
   #completion-doc { position: fixed; z-index: 20; }
   #completion-doc[hidden] { display: none; }
+  #completion-detail { position: fixed; z-index: 20; width: min(28rem, calc(100vw - 1rem)); max-height: 10rem; overflow: auto; white-space: pre-wrap; padding: .65rem; border: 1px solid var(--line); border-radius: .4rem; color: var(--text); background: var(--button-bg); box-shadow: 0 6px 20px #0008; }
+  #completion-detail[hidden] { display: none; }
   .tools-panel { display: grid; gap: .55rem; margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--line); }
   .tools-panel[hidden], #completion[hidden] { display: none; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

@@ -15,7 +15,7 @@ internal static class LanguageToolEndpoints
             return diagnostics is null
                 ? Results.Conflict(new { error = "session is evaluating" })
                 : Results.Ok(new LanguageDocumentResponse(diagnostics));
-        }).WithName("UpdateLanguageDocument").WithSummary("Update an open editor buffer and return reader diagnostics");
+        }).WithName("UpdateLanguageDocument").WithSummary("Update an open editor buffer and return language diagnostics");
 
         app.MapPost("/api/language/document/close", (CloseLanguageDocumentRequest request, LispSessionStore store) =>
         {
@@ -76,7 +76,7 @@ internal sealed record CloseLanguageDocumentRequest(string? SessionId, string? U
 /// <summary>Payload identifying an editor position for hover or definition lookup.</summary>
 internal sealed record LanguagePositionRequest(string? SessionId, string? Uri, int Line, int Character);
 
-/// <summary>Reader diagnostics for an open editor document.</summary>
+/// <summary>Reader errors and semantic warnings for an open editor document.</summary>
 internal sealed record LanguageDocumentResponse(IReadOnlyList<LspDiagnostic> Diagnostics);
 
 /// <summary>Hover documentation for the symbol at an editor position.</summary>
@@ -85,5 +85,5 @@ internal sealed record LanguageHoverResponse(LspHover? Hover);
 /// <summary>Open-buffer definition for the symbol at an editor position.</summary>
 internal sealed record LanguageDefinitionResponse(LspLocation? Definition);
 
-/// <summary>Completion suggestions and reader diagnostics for an editor position.</summary>
+/// <summary>Completion suggestions and language diagnostics for an editor position.</summary>
 internal sealed record LanguageCompletionResult(CompletionItem[] Items, IReadOnlyList<LspDiagnostic> Diagnostics);

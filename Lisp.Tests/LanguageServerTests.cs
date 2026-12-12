@@ -109,6 +109,177 @@ public sealed class LanguageServerTests
     }
 
     [Fact]
+    public void DiagnosticsWarnAboutUnboundNamesAndKnownProcedureArityAtIdentifierRanges()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/check.ss";
+        service.Open(uri, 1, "(define (my-square n) (* n n))\r\n(my-square 1 2)\r\n(define value missing)");
+
+        var diagnostics = service.GetDiagnostics(uri);
+        Assert.Equal(2, diagnostics.Count);
+        var arity = Assert.Single(diagnostics, d => d.Message.Contains("expects exactly 1"));
+        Assert.Equal(2, arity.Severity);
+        Assert.Equal(new LspRange(new LspPosition(1, 1), new LspPosition(1, 10)), arity.Range);
+        var unbound = Assert.Single(diagnostics, d => d.Message.Contains("'missing'"));
+        Assert.Equal(new LspRange(new LspPosition(2, 14), new LspPosition(2, 21)), unbound.Range);
+    }
+
+    [Fact]
+    public void DiagnosticsRespectLexicalScopesVariadicCallsAndSyntax()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/scopes.ss";
+        service.Open(uri, 1, """
+            (define (many a . rest) rest)
+            (many 1 2 3)
+            (let ((x 1)) (let* ((y x) (z y)) (+ x y z)))
+            (letrec ((f (lambda (n) (if n (f #f) n)))) (f #t))
+            (lambda (x) (define (local y) (+ x y)) (local 1))
+            '(unbound (missing))
+            `(quoted ,unknown)
+            (set-of x (x in '(1 2)))
+            (unknown-macro arbitrary syntax)
+            """);
+
+        var diagnostic = Assert.Single(service.GetDiagnostics(uri));
+        Assert.Contains("'unknown-macro'", diagnostic.Message);
+        Assert.DoesNotContain("arbitrary", diagnostic.Message);
+
+        service.Change(uri, 2, "(define (many a . rest) rest)\n(many)");
+        Assert.Contains(service.GetDiagnostics(uri), d => d.Message.Contains("at least 1"));
+    }
+
+    [Fact]
+    public void DiagnosticsUseCurrentOpenBuffersAndSessionBindings()
+    {
+        var host = CreateHost();
+        var service = new LanguageService(host);
+        const string first = "file:///workspace/a.ss";
+        const string second = "file:///workspace/b.ss";
+        service.Open(first, 1, "(other 1)\nsession-value");
+        Assert.Equal(2, service.GetDiagnostics(first).Count);
+        service.Open(second, 1, "(define (other x) x)");
+        host.Eval("(define session-value 42)");
+        service.Change(first, 1, "(ignored stale text)");
+        Assert.Empty(service.GetDiagnostics(first));
+        service.Change(second, 2, "(define (other x y) x)");
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("expects exactly 2"));
+        service.Change(first, 1, "(ignored stale text)");
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("expects exactly 2"));
+        service.Close(second);
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("Possibly unbound name 'other'"));
+    }
+
+    [Fact]
+    public void DiagnosticsRecognizeDefinitionsInOpenBufferBeginAndAvoidReassignedArities()
+    {
+        var service = new LanguageService(CreateHost());
+        const string first = "file:///workspace/first.ss";
+        const string second = "file:///workspace/second.ss";
+        service.Open(first, 1, "(helper 1 2)");
+        service.Open(second, 1, "(begin (define (helper x) x) (set! helper (lambda (x y) x)))");
+        Assert.Empty(service.GetDiagnostics(first));
+        service.Change(second, 2, "(begin (define (helper x) x))");
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("expects exactly 1"));
+    }
+
+    [Fact]
+    public void DiagnosticsCheckLibraryAndCurrentSessionClosureArities()
+    {
+        var host = CreateHost();
+        host.Eval("(define (session-fixed a b) a)");
+        host.Eval("(define (session-rest a b . rest) rest)");
+        host.Eval("(define (session-zero) 1)");
+        host.Eval("(define (session-all . rest) rest)");
+        var service = new LanguageService(host);
+        const string uri = "file:///workspace/session-arities.ss";
+        service.Open(uri, 1, """
+            (!)
+            (!f 1 2)
+            (session-fixed 1)
+            (session-rest 1)
+            (session-rest 1 2 3 4)
+            (session-zero 1)
+            (session-all)
+            (session-all 1 2 3)
+            (let ((! (lambda (a b) a))) (! 1 2))
+            ((lambda (!f) (!f 1 2)) list)
+            """);
+
+        var diagnostics = service.GetDiagnostics(uri);
+        Assert.Equal(5, diagnostics.Count);
+        Assert.Contains(diagnostics, d => d.Message.Contains("'!' expects exactly 1") &&
+            d.Range == new LspRange(new LspPosition(0, 1), new LspPosition(0, 2)));
+        Assert.Contains(diagnostics, d => d.Message.Contains("'!f' expects exactly 1"));
+        Assert.Contains(diagnostics, d => d.Message.Contains("'session-fixed' expects exactly 2"));
+        Assert.Contains(diagnostics, d => d.Message.Contains("'session-rest' expects at least 2"));
+        Assert.Contains(diagnostics, d => d.Message.Contains("'session-zero' expects exactly 0"));
+        Assert.All(diagnostics, d => Assert.Equal(2, d.Severity));
+
+        host.Eval("(define (session-fixed a) a)");
+        service.Change(uri, 1, "ignored stale version");
+        Assert.DoesNotContain(service.GetDiagnostics(uri), d => d.Message.Contains("'session-fixed'"));
+    }
+
+    [Fact]
+    public void DiagnosticsSuppressSessionArityWhenOpenBuffersRebindTheName()
+    {
+        var host = CreateHost();
+        host.Eval("(define (session-proc a) a)");
+        var service = new LanguageService(host);
+        const string first = "file:///workspace/call.ss";
+        const string second = "file:///workspace/rebind.ss";
+        service.Open(first, 1, "(session-proc 1 2)");
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("expects exactly 1"));
+        service.Open(second, 1, "(define (session-proc a b) a)");
+        Assert.Empty(service.GetDiagnostics(first));
+        service.Change(second, 2, "(set! session-proc (lambda (a b) a))");
+        Assert.Empty(service.GetDiagnostics(first));
+        service.Close(second);
+        Assert.Contains(service.GetDiagnostics(first), d => d.Message.Contains("expects exactly 1"));
+    }
+
+    [Fact]
+    public void DiagnosticsSkipLiteralsAndLambdaShorthandWithoutLosingFollowingForms()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/literals.ss";
+        service.Open(uri, 1, """
+            (define identity \x.x)
+            (list 42 -123 1.5 +1i +inf.0 #x1f "text" #\))
+            missing-after-shorthand
+            -hi
+            """);
+        var diagnostics = service.GetDiagnostics(uri);
+        var diagnostic = Assert.Single(diagnostics, d => d.Message.Contains("'missing-after-shorthand'"));
+        Assert.Contains("'missing-after-shorthand'", diagnostic.Message);
+        Assert.Equal(new LspRange(new LspPosition(2, 0), new LspPosition(2, 23)), diagnostic.Range);
+        Assert.Contains(diagnostics, d => d.Message.Contains("'-hi'"));
+    }
+
+    [Fact]
+    public void DiagnosticsReportCommonFormMistakesWithoutAnalyzingMacroTemplates()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/forms.ss";
+        service.Open(uri, 1, """
+            (define-syntax my-syntax (syntax-rules () ((_ x) (unbound x))))
+            (my-syntax not-an-expression)
+            (if #t)
+            (set! 12 3)
+            (lambda (x))
+            """);
+
+        var diagnostics = service.GetDiagnostics(uri);
+        Assert.Equal(3, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal(2, d.Severity));
+        Assert.Contains(diagnostics, d => d.Message.Contains("if expects 2 or 3"));
+        var target = Assert.Single(diagnostics, d => d.Message.Contains("expects a name"));
+        Assert.Equal(new LspRange(new LspPosition(3, 6), new LspPosition(3, 8)), target.Range);
+        Assert.Contains(diagnostics, d => d.Message.Contains("lambda expects"));
+    }
+
+    [Fact]
     public async Task ServerImplementsInitializeAndPublishesOpenDocumentDiagnostics()
     {
         var service = new LanguageService(CreateHost());

@@ -6,6 +6,8 @@ export const completions = [
 ];
 
 const symbolExamples = {
+  "!": "(! 5)",
+  "!f": "(!f 5)",
   "set-of": "(set-of x (x in '(1 2 3 4)) (even? x))",
   "if": "(if condition\n    consequent\n    alternative)",
   "define": "(define (name x)\n  body)",

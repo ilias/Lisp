@@ -86,6 +86,26 @@ export function bracketAtCaret(analysis, position, hasSelection = false) {
   return current === null ? null : { position: current, match: analysis.brackets.get(current) };
 }
 
+export function invocationAt(text, position) {
+  const { tokens, brackets } = analyzeScheme(text);
+  const index = tokens.findIndex(token => token.start <= position && position < token.end);
+  let wordIndex = index;
+  if (wordIndex < 0 || !text.slice(tokens[wordIndex].start, tokens[wordIndex].end).trim()
+      || "()[]".includes(text.slice(tokens[wordIndex].start, tokens[wordIndex].end))) {
+    wordIndex = tokens.findIndex(token => token.end === position && token.start < token.end);
+  }
+  if (wordIndex < 0) return null;
+  const word = tokens[wordIndex];
+  if (["comment", "string", "literal"].includes(word.type)) return null;
+  let previous = wordIndex - 1;
+  while (previous >= 0 && (tokens[previous].type === "comment"
+    || !text.slice(tokens[previous].start, tokens[previous].end).trim())) previous--;
+  if (previous < 0 || text.slice(tokens[previous].start, tokens[previous].end) !== "(") return null;
+  const start = tokens[previous].start;
+  const end = brackets.get(start);
+  return end == null ? null : text.slice(start, end + 1);
+}
+
 // Inspect reader syntax without constructing values or expanding range literals.
 export function readerDiagnostics(text) {
   const issues = [];

@@ -25,8 +25,19 @@ public sealed class LanguageService(InterpreterHost host)
 
     public void Close(string uri) => _documents.Remove(uri);
 
-    public IReadOnlyList<LspDiagnostic> GetDiagnostics(string uri) =>
-        _documents.TryGetValue(uri, out var document) ? document.Diagnostics : [];
+    public IReadOnlyList<LspDiagnostic> GetDiagnostics(string uri)
+    {
+        if (!_documents.TryGetValue(uri, out var document))
+            return [];
+        if (document.Diagnostics.Count != 0)
+            return document.Diagnostics;
+
+        return LanguageDiagnostics.Analyze(
+            document.Text,
+            _documents.Values.Select(item => item.Text),
+            host.Program.InitEnv.table.Select(pair => (pair.Key.ToString(), pair.Value)),
+            host.Program.Context.Macros.Keys.Select(symbol => symbol.ToString()!));
+    }
 
     public IReadOnlyList<LspCompletionItem> Complete(string uri, int line, int character)
     {

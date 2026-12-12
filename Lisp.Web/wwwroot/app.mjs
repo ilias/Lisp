@@ -1,6 +1,6 @@
-import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
+import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "./editor.mjs?v=4";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=3";
+    import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=4";
     import { postJson as post, createSessionEnsurer } from "./session-api.mjs?v=3";
     import { showConfirm, showPrompt, showToast } from "./ui.mjs";
     import { createConnectionMonitor } from "./connection.mjs";
@@ -22,6 +22,7 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const snippet = document.getElementById("snippet");
     const completion = document.getElementById("completion");
     const completionDoc = document.getElementById("completion-doc");
+    const completionDetail = document.getElementById("completion-detail");
     const symbolInfoDialog = document.getElementById("symbol-info-dialog");
     const symbolInfoTitle = document.getElementById("symbol-info-title");
     const symbolInfoContent = document.getElementById("symbol-info-content");
@@ -29,6 +30,9 @@ import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "./editor.mjs";
     const symbolExamplePanel = document.getElementById("symbol-example");
     const symbolExampleCode = document.getElementById("symbol-example-code");
     const symbolExampleInsert = document.getElementById("symbol-example-insert");
+    const symbolExpand = document.getElementById("symbol-expand");
+    const symbolExpansion = document.getElementById("symbol-expansion");
+    const symbolExpansionCode = document.getElementById("symbol-expansion-code");
     const findTools = document.getElementById("find-tools");
     const toggleFind = document.getElementById("toggle-find");
     const findText = document.getElementById("find-text");
@@ -189,9 +193,9 @@ Use **Examples & tutorial** for runnable samples and a short, checked lesson. Us
 ## Everyday controls
 
 - **Run selection** evaluates only highlighted code; without a selection, **Run expression** evaluates the editor contents.
-- **More tools → Suggest** opens matching names. Choose a suggestion with Up/Down, accept with Enter or Tab, dismiss with Escape, or press Alt+D for its documentation.
-- **Symbol info** or F1 shows documentation for the symbol at the caret; **Go to definition** or F12 navigates across open buffers. These tools do not evaluate code or inspect unopened files.
-- **Problems** lists local and server-backed reader checks and the latest located evaluation error. These checks do not run the code or guarantee that it will evaluate successfully.
+- **More tools → Suggest** opens matching names with available signatures, documentation, and examples. Choose a suggestion with Up/Down, accept with Enter or Tab, dismiss with Escape, or press Alt+D for details.
+- **Symbol info** or F1 shows documentation for the symbol at the caret; **Go to definition** or F12 navigates across open buffers. For macros, **Expand form** shows an expansion without evaluating it. These tools do not inspect unopened files.
+- **Problems** lists reader errors, best-effort semantic warnings, and the latest located evaluation error. These checks do not run the code or guarantee that it will evaluate successfully.
 - **Clear output** clears the console, not your definitions. **Reset session** starts fresh and removes the current definitions.
 
 | Shortcut | Action |
@@ -1306,6 +1310,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
             start: offsetForLanguagePosition(editor.value, diagnostic.range.start),
             end: offsetForLanguagePosition(editor.value, diagnostic.range.end),
             message: diagnostic.message,
+            severity: diagnostic.severity,
           }))
           : [];
         const issues = [...cached.issues];
@@ -1314,7 +1319,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
             issues.push(issue);
         }
         if (evaluation) issues.push(evaluation);
-        editor.setAttribute("aria-invalid", String(issues.length > 0));
+        editor.setAttribute("aria-invalid", String(issues.some(issue => !issue.severity || issue.severity === 1)));
         editor.title = issues.length ? issues[0].message : "";
         for (const issue of issues) {
           const before = editor.value.slice(0, issue.start).split("\n");
@@ -1322,7 +1327,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         }
       }
       const signature = JSON.stringify([displayedProblems.map(issue =>
-        [issue.editor === code ? 0 : 1, issue.start, issue.end, issue.message, issue.line, issue.column, issue.evaluation]), truncated]);
+        [issue.editor === code ? 0 : 1, issue.start, issue.end, issue.message, issue.line, issue.column, issue.evaluation, issue.severity]), truncated]);
       if (signature !== problemsSignature) {
         problemsSignature = signature;
         const problems = document.getElementById("problems-list");
@@ -1331,7 +1336,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           const button = document.createElement("button");
           button.type = "button";
           button.className = "button";
-          button.textContent = `${issue.editor === code ? "Editor" : "Second editor"}, line ${issue.line}, column ${issue.column}: ${issue.message}`;
+          button.textContent = `${issue.severity === 2 ? "Warning" : "Error"}: ${issue.editor === code ? "Editor" : "Second editor"}, line ${issue.line}, column ${issue.column}: ${issue.message}`;
           button.addEventListener("click", () => goToProblem(issue));
           problems.append(button);
         }
@@ -1343,7 +1348,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         if (!problems.hasChildNodes()) problems.textContent = "No problems.";
       }
       document.getElementById("next-problem").disabled = displayedProblems.length === 0;
-      const primaryIssues = readerCache.get(code).issues;
+      const primaryIssues = displayedProblems.filter(issue => issue.editor === code && !issue.evaluation);
       const fragment = document.createDocumentFragment();
       for (const token of editorAnalysis.tokens) {
         const content = text.slice(token.start, token.end);
@@ -1370,7 +1375,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           if (start === end) continue;
           const classes = [];
           if (token.type) classes.push(`syntax-${token.type}`);
-          if (primaryIssues.some(issue => start < issue.end && end > issue.start)) classes.push("bracket-problem");
+          const issuesAtRange = primaryIssues.filter(issue => start < issue.end && end > issue.start);
+          if (issuesAtRange.length)
+            classes.push(issuesAtRange.some(issue => issue.severity !== 2) ? "bracket-problem" : "warning-problem");
           if (indentPositions.has(start) && text[start] === " ") classes.push("indent-guide");
           if (bracket && (start === bracket.position || start === bracket.match)) {
             classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
@@ -1403,7 +1410,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         const part = secondaryCode.value.slice(start, end);
         if (issue) {
           const span = document.createElement("span");
-          span.className = issue.evaluation ? "error-location" : "bracket-problem";
+          span.className = issue.evaluation ? "error-location" : issue.severity === 2 ? "warning-problem" : "bracket-problem";
           span.textContent = part;
           secondaryFragment.append(span);
         } else secondaryFragment.append(document.createTextNode(part));
@@ -2237,6 +2244,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       } finally {
         append("output", "Time", `${(performance.now() - requestStart).toFixed(1)} ms request time (includes network)`);
         endConsoleRun();
+        if (outcome) {
+          for (const uri of languageVersions.keys()) languageDirty.add(uri);
+        }
         setBusy(false);
         if (outcome?.pause && debuggerWatchNames.value.trim())
           void inspectPause("watch", debuggerWatchNames.value);
@@ -2543,10 +2553,19 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       updateEditor();
     }
 
-    async function sendLanguageDocument(uri, version, text) {
-      if (!sessionId || busy) return;
+    async function sendLanguageDocument(uri, version, text, refreshPeers = true) {
+      if (busy || pause) return;
+      await ensureLanguageSession();
+      if (busy || pause) return;
       const response = await post("/api/language/document", { sessionId, uri, version, text });
       applyLanguageDiagnostics(uri, version, text, response.diagnostics);
+      if (refreshPeers) {
+        const peers = [code, secondaryCode]
+          .map(editor => ({ uri: languageDocumentUri(currentBuffer, editor), text: editor.value }))
+          .filter(peer => peer.uri !== uri && languageVersions.has(peer.uri));
+        await Promise.all(peers.map(peer =>
+          sendLanguageDocument(peer.uri, languageVersion(peer.uri, peer.text), peer.text, false)));
+      }
     }
 
     function scheduleLanguageDocumentSync(editor, buffer = currentBuffer) {
@@ -2558,7 +2577,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       clearTimeout(languageSyncTimers.get(uri));
       languageSyncTimers.delete(uri);
       languageDirty.add(uri);
-      if (!sessionId || busy) return;
+      if (busy || pause) return;
 
       languageSyncTimers.set(uri, setTimeout(() => {
         languageSyncTimers.delete(uri);
@@ -2619,36 +2638,60 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const uri = languageDocumentUri(buffer, editor);
       const position = languagePositionAt(text, offset);
       const request = { sessionId, uri, line: position.line, character: position.character };
-      const [hoverResponse, definitionResponse] = await Promise.all([
+      const symbol = symbolAt(text, offset);
+      let symbolEnd = offset;
+      while (symbolEnd < text.length && !/[\s()[\]"'`,;#]/.test(text[symbolEnd])) symbolEnd++;
+      const completionPosition = languagePositionAt(text, symbolEnd);
+      const [hoverResponse, definitionResponse, completionResponse] = await Promise.all([
         post("/api/language/hover", request),
         post("/api/language/definition", request),
+        symbol ? post("/api/complete", {
+          ...request, ...completionPosition, prefix: symbol, text, version: languageVersion(uri, text),
+        }) : Promise.resolve(null),
       ]);
+      if (buffer !== currentBuffer || editor.value !== text || editor.selectionStart !== offset)
+        throw new Error("The editor changed; try again.");
+      const candidate = completionResponse?.items?.find(item => item.label === symbol);
       return {
         buffer,
         editor,
         text,
         offset,
-        symbol: symbolAt(text, offset),
+        symbol,
         hover: hoverResponse.hover,
         definition: definitionResponse.definition,
+        isMacro: candidate?.kind === "Keyword"
+          && (candidate.detail === "Scheme macro" || /^\((?:macro|define-syntax)\b/.test(candidate.detail ?? "")),
       };
+    }
+
+    function showSymbolInfo(context) {
+      symbolInfoContext = context;
+      const value = context.hover?.contents?.value;
+      const example = symbolExample(context.symbol);
+      symbolInfoTitle.textContent = context.symbol ? `Symbol information: ${context.symbol}` : "Symbol information";
+      symbolInfoContent.replaceChildren();
+      if (value) symbolInfoContent.append(renderMarkdown(value));
+      else symbolInfoContent.textContent = "No documentation is available at this position.";
+      symbolExamplePanel.hidden = !example;
+      symbolExampleInsert.hidden = !example || symbolAt(context.text, context.offset) !== context.symbol;
+      symbolExampleCode.textContent = example ?? "";
+      symbolDefinitionButton.disabled = !context.definition;
+      symbolExpansion.hidden = true;
+      symbolExpansionCode.textContent = "";
+      const invocation = symbolAt(context.text, context.offset) === context.symbol
+        ? invocationAt(context.text, context.offset) : null;
+      context.expansionForm = context.isMacro ? invocation ?? example : null;
+      symbolExpand.hidden = !context.expansionForm;
+      symbolExpand.textContent = invocation ? "Expand form" : "Expand example";
+      symbolInfoDialog.showModal();
     }
 
     async function inspectSymbol(editor = activeEditor) {
       try {
         const context = await getLanguageSymbolContext(editor);
-        symbolInfoContext = context;
-        const value = context.hover?.contents?.value;
-        const example = symbolExample(context.symbol);
-        symbolInfoTitle.textContent = context.symbol ? `Symbol information: ${context.symbol}` : "Symbol information";
-        symbolInfoContent.replaceChildren();
-        if (value) symbolInfoContent.append(renderMarkdown(value));
-        else symbolInfoContent.textContent = "No documentation is available at this position.";
-        symbolExamplePanel.hidden = !example;
-        symbolExampleInsert.hidden = !example;
-        symbolExampleCode.textContent = example ?? "";
-        symbolDefinitionButton.disabled = !context.definition;
-        symbolInfoDialog.showModal();
+        context.isMacro ||= context.hover?.contents?.value?.includes("**Scheme macro**") ?? false;
+        showSymbolInfo(context);
       } catch (error) {
         setStatus(`Symbol information unavailable: ${error.message}`, "error");
       }
@@ -2703,6 +2746,27 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     symbolDefinitionButton.addEventListener("click", () => {
       if (symbolInfoContext?.definition)
         navigateToDefinition(symbolInfoContext.definition);
+    });
+    symbolExpand.addEventListener("click", async () => {
+      const context = symbolInfoContext;
+      if (!context?.expansionForm) return;
+      if (busy || pause) {
+        setStatus("Finish the current evaluation before expanding a form", "error");
+        return;
+      }
+      if (context.buffer !== currentBuffer || context.editor.value !== context.text) {
+        setStatus("The editor changed; request symbol information again", "error");
+        return;
+      }
+      symbolExpand.disabled = true;
+      try {
+        const outcome = await runSubmission(`:expand ${context.expansionForm}`);
+        if (symbolInfoContext !== context) return;
+        symbolExpansion.hidden = false;
+        symbolExpansionCode.textContent = outcome?.error || outcome?.output?.trim() || "Expansion returned no output.";
+      } finally {
+        symbolExpand.disabled = false;
+      }
     });
     document.getElementById("symbol-info-close").addEventListener("click", () => symbolInfoDialog.close());
     symbolInfoDialog.addEventListener("close", () => { symbolInfoContext = null; });
@@ -2937,6 +3001,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     function hideSuggestions() {
       completion.hidden = true;
       completionDoc.hidden = true;
+      completionDetail.hidden = true;
       if (completionContext) completionContext.editor.removeAttribute("aria-activedescendant");
       completionContext = null;
     }
@@ -2962,14 +3027,16 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const x = markerBounds.left - editor.scrollLeft;
       const y = markerBounds.bottom - editor.scrollTop;
       mirror.remove();
-      const menuHeight = completion.offsetHeight + completionDoc.offsetHeight;
-      const left = Math.max(4, Math.min(x, innerWidth - Math.max(completion.offsetWidth, completionDoc.offsetWidth) - 4));
+      const menuHeight = completion.offsetHeight + completionDoc.offsetHeight + completionDetail.offsetHeight;
+      const left = Math.max(4, Math.min(x, innerWidth - Math.max(completion.offsetWidth, completionDoc.offsetWidth, completionDetail.offsetWidth) - 4));
       completion.style.left = `${left}px`;
       const top = y + menuHeight <= innerHeight ? y : markerBounds.top - editor.scrollTop - menuHeight;
       const boundedTop = Math.max(4, Math.min(top, innerHeight - menuHeight - 4));
       completion.style.top = `${boundedTop}px`;
       completionDoc.style.left = `${left}px`;
       completionDoc.style.top = `${boundedTop + completion.offsetHeight}px`;
+      completionDetail.style.left = `${left}px`;
+      completionDetail.style.top = `${boundedTop + completion.offsetHeight + completionDoc.offsetHeight}px`;
     }
     function selectSuggestion() {
       if (!completion.value || !completionContext) return;
@@ -3017,6 +3084,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
               label: item.label,
               kind: item.kind,
               detail: item.detail,
+              documentation: item.documentation,
               text: item.label
             }));
           }
@@ -3044,6 +3112,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         // Store metadata for display
         option.dataset.kind = match.kind;
         option.dataset.detail = match.detail || "";
+        option.dataset.documentation = match.documentation || "";
         completion.add(option);
       }
       
@@ -3051,9 +3120,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       completionContext = { editor, start: caret - prefix.length, end: caret, prefix };
       completion.hidden = false;
       completionDoc.hidden = false;
+      completionDetail.hidden = false;
       editor.setAttribute("aria-activedescendant", completion.options[0].id);
       
-      // Update the displayed option text to include kind and detail
       updateCompletionDisplay();
       positionSuggestions(editor, caret);
       return matches.length;
@@ -3064,10 +3133,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         const option = completion.options[completion.selectedIndex];
         const kind = option.dataset.kind;
         const detail = option.dataset.detail;
-        let displayText = option.text;
-        if (kind) displayText += ` [${kind}]`;
-        if (detail) displayText += ` ${detail}`;
-        option.textContent = displayText;
+        const example = symbolExample(option.value);
+        completionDetail.textContent = [detail || `${option.value} (${kind})`, option.dataset.documentation,
+          example ? `Example: ${example}` : ""].filter(Boolean).join("\n\n");
       }
     }
     
@@ -3092,6 +3160,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           const direction = event.key === "ArrowDown" ? 1 : -1;
           completion.selectedIndex = (completion.selectedIndex + direction + completion.options.length) % completion.options.length;
           editor.setAttribute("aria-activedescendant", completion.options[completion.selectedIndex].id);
+          updateCompletionDisplay();
+          positionSuggestions(editor, completionContext.end);
         } else if (event.key === "Enter" || event.key === "Tab") {
           event.preventDefault();
           selectSuggestion();
@@ -3126,9 +3196,17 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     completionDoc.addEventListener("click", () => {
       if (!completion.value || !completionContext) return;
       if (busy || pause) { setStatus("Finish the current evaluation before looking up documentation", "error"); return; }
-      const name = completion.value;
+      const option = completion.options[completion.selectedIndex];
+      const { editor, end } = completionContext;
+      const context = {
+        buffer: currentBuffer, editor, text: editor.value, offset: end,
+        symbol: option.value, definition: null,
+        isMacro: option.dataset.kind === "Keyword"
+          && (option.dataset.detail === "Scheme macro" || /^\((?:macro|define-syntax)\b/.test(option.dataset.detail)),
+        hover: { contents: { value: [option.dataset.detail, option.dataset.documentation].filter(Boolean).join("\n\n") } },
+      };
       hideSuggestions();
-      submitExpression(`:doc ${name}`);
+      showSymbolInfo(context);
     });
     completion.addEventListener("keydown", event => {
       if (event.key === "Escape") {

@@ -7,7 +7,7 @@
 <title>Lisp Lab | Interactive Scheme</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./vendor/editor.css">
-<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./app.css?v=4">
 </head>
 <body>
   <a class="skip-link" href="#code">Skip to editor</a>
@@ -252,6 +252,7 @@
   </main>
   <select id="completion" aria-label="Suggestions" size="6" hidden></select>
   <button class="button" id="completion-doc" type="button" title="Alt+D" hidden>Documentation for selected suggestion (Alt+D)</button>
+  <div id="completion-detail" role="status" aria-live="polite" hidden></div>
   <dialog id="docs-dialog" aria-labelledby="docs-title">
     <div class="docs-header">
       <h2 id="docs-title">Help &amp; documentation</h2>
@@ -276,8 +277,13 @@
       <h3>Example template</h3>
       <pre><code id="symbol-example-code"></code></pre>
     </div>
+    <div id="symbol-expansion" hidden>
+      <h3>Macro expansion</h3>
+      <pre><code id="symbol-expansion-code"></code></pre>
+    </div>
     <div class="dialog-controls">
       <button class="button" id="symbol-example-insert" type="button" hidden>Insert example</button>
+      <button class="button" id="symbol-expand" type="button" hidden>Expand form</button>
       <button class="button" id="symbol-definition" type="button">Go to definition</button>
       <button class="button" id="symbol-info-close" type="button">Close</button>
     </div>
@@ -395,6 +401,6 @@
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>
   </dialog>
-    <script type="module" src="./app.mjs?v=3"></script>
+    <script type="module" src="./app.mjs?v=4"></script>
 </body>
 </html>

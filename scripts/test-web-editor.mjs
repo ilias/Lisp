@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { analyzeScheme, bracketAtCaret, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
+import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
 import { completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
 
 test("symbol examples match the symbol at or just before the caret", () => {
@@ -19,6 +19,16 @@ test("inserting examples replaces standalone incomplete symbols without overwrit
     { start: 2, end: 9, text: example });
   assert.deepEqual(exampleInsertion("(set-of x)", 4, "set-of", example),
     { start: 10, end: 10, text: `\n${example}` });
+});
+
+test("finds a complete invocation only when the symbol is its head", () => {
+  const text = "(list (set-of x (x in '(1 2))))";
+  assert.equal(invocationAt(text, text.indexOf("set-of") + 3), "(set-of x (x in '(1 2)))");
+  assert.equal(invocationAt(text, text.indexOf("set-of") + 6), "(set-of x (x in '(1 2)))");
+  assert.equal(invocationAt("(list set-of)", 8), null);
+  assert.equal(invocationAt("(set-of x", 4), null);
+  assert.equal(invocationAt('("set-of" x)', 4), null);
+  assert.equal(invocationAt("(; comment\n set-of x)", 16), "(; comment\n set-of x)");
 });
 
 test("limits total console lines across entries, prioritizing recent entries", () => {
