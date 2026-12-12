@@ -3088,9 +3088,12 @@ The disassembler output format includes:
 
 - opcode column (long form in `full`, aliases like `ldc`, `ldv`, `jmp`, `ret` in `compact`)
 - net stack-effect column (`+1`, `-1`, `0`), including computed effects for calls and primitive invocations
-- explicit operand labels (`const[N]`/`c[N]`, `sym[N]`/`s[N]`, jump labels like `target=L0007`)
+- explicit operand labels (`const[N]`/`c[N]`, `sym[N]`/`s[N]`) and basic-block labels (`BNNNN`)
+- conditional branch details showing both the branch target and fall-through block
 - jump direction hints with delta (`forward +N`, `backward -N`, `self`)
-- primitive display as `<PrimitiveName>/<arity>`
+- readable primitive names as `<SchemeName>/<arity>`, with built-in descriptions where available
+- a short description for every opcode, including call argument and result behavior
+- optional per-instruction execution counts and elapsed time
 
 Mode selection is per call:
 
@@ -3113,6 +3116,21 @@ To restore the compact default:
 (disasm-verbose #f)
 ```
 
+Instruction profiling is disabled by default. Enable it around the code to
+inspect and then disable it; accumulated measurements remain visible in later
+disassemblies until reset:
+
+```scheme
+(disasm-profile #t)
+(fib 20)
+(disasm fib)
+(disasm-profile #f)
+(disasm-profile 'reset)
+```
+
+Each instruction's total elapsed time includes timer overhead, so treat it as a
+profiling hint rather than benchmark-grade data.
+
 Console coloring for disassembly, trace, evaluation results, and stats can be
 enabled or disabled independently of redirection:
 
@@ -3130,7 +3148,7 @@ muted, while opcodes, operands, symbol names, and primitive targets remain the v
 | --------------- | -------- |
 | `VmClosure` (compiled lambda) | full bytecode listing, nested prototypes recursively indented |
 | fallback-produced value without bytecode | `(no bytecode available)` |
-| built-in `Primitive` | `(built-in primitive: <MethodName>)` |
+| built-in `Primitive` | `(built-in primitive: <SchemeName>)`, with its short description when documented |
 | anything else | `(not a procedure: <value>)` |
 
 **Example — disassembling a simple function:**
@@ -3142,16 +3160,18 @@ muted, while opcodes, operands, symbol names, and primitive targets remain the v
 
 ```text
 === closure  f(x)  (4 instructions) ===
-  Columns: PC  OPCODE  FX  DETAILS
+  Columns: PC  OPCODE  FX   SP   DETAILS
   Mode: full (set by (disasm proc 'compact|'full|'auto))
   Net stack effect: +N = net push N values, -N = net pop N values, 0 = no change
-  PC    OP               FX   DETAILS
-  ----  ----------------  ---  -------
+  SP: operand-stack depth on entry to each instruction
+  PC    OP               FX   SP   DETAILS
+  ----  ----------------  ---  ---  -------
+  B0000:
     ;;  (+ x 1)
-  0000  load-var           +1  sym[0] = x
-  0001  load-const         +1  const[0] = 1
-  0002  prim               -1  prim=Add_Prim/2
-  0003  return              0
+  0000  load-var           +1    0  sym[0] = x  ; Load binding; push value.
+  0001  load-const         +1    1  const[0] = 1  ; Push constant.
+  0002  prim               -1    2  prim=+/2  ; Sum of all arguments. Returns 0 with no args.
+  0003  return              0    1  ; Return result to caller.
 ```
 
 **Example — disassembling recursive control flow:**
@@ -3169,17 +3189,20 @@ muted, while opcodes, operands, symbol names, and primitive targets remain the v
 === closure  fib(n)  (19 instructions) ===
   Format: PC  opcode [effect]  operand details  Stack effect: +N = push N values, -N = pop N values, 0 = no change
       ;;  (< n 2)
-     0: load-var         [+1]  sym[0] = n
-     1: load-const       [+1]  const[0] = 2
-     2: prim             [  ]  Lt_Prim/2
-     3: jump-if-false    [-1]  target[7]  (forward)
-     4: load-var         [+1]  sym[1] = n
-     5: return           [ 0]
-     6: jump             [ 0]  target[19]  (forward)
+    B0000:
+     0: load-var         [+1]  sym[0] = n  ; Load binding; push value.
+     1: load-const       [+1]  const[0] = 2  ; Push constant.
+     2: prim             [  ]  prim=</2  ; #t if arguments are strictly increasing.
+     3: jump-if-false    [-1]  false->B0007, fallthrough->B0004  (forward +4)  ; Pop condition; jump if false.
+    B0004:
+     4: load-var         [+1]  sym[1] = n  ; Load binding; push value.
+     5: return           [ 0]  ; Return result to caller.
+     6: jump             [ 0]  target=exit  (forward +13)  ; Jump to target.
+    B0007:
         ;;  (fib (- n 1))
      7: load-var         [+1]  sym[2] = fib
      ...
-    11: call             [  ]  argc=1  [effect: -1]
+    11: call             [  ]  argc=1  [effect: -1]  ; Consume callee + 1 arg; push result.
     ...
 ```
 

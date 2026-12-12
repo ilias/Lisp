@@ -609,6 +609,99 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void DisassemblyShowsShortDescriptionsForPrimitiveBindingsAndInstructions()
+    {
+        var host = CreateHost();
+        host.Eval("(define (disasm-described-add x y) (+ x y))");
+        host.Eval("(define (disasm-described-tail f x) (f x))");
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+
+        try
+        {
+            Console.SetOut(output);
+            host.Eval("(disasm +)");
+            host.Eval("(disasm disasm-described-add 'full)");
+            host.Eval("(disasm disasm-described-tail 'full)");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(lines, line => line.Contains("built-in primitive: +", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("Sum of all arguments", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("prim=+/2", StringComparison.Ordinal)
+            && line.Contains("Sum of all arguments", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("tail-call", StringComparison.Ordinal)
+            && line.Contains("reuses frame", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DisassemblyExplainsControlFlowAndCallStackBehavior()
+    {
+        var host = CreateHost();
+        host.Eval("(define (disasm-control-flow x) (if x 1 2))");
+        host.Eval("(define (disasm-call-detail f x) (+ (f x) 1))");
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+
+        try
+        {
+            Console.SetOut(output);
+            host.Eval("(disasm disasm-control-flow 'full)");
+            host.Eval("(disasm disasm-call-detail 'full)");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(lines, line => line.Contains("B0000:", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("false->B", StringComparison.Ordinal)
+            && line.Contains("fallthrough->B", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("target=exit", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("call", StringComparison.Ordinal)
+            && line.Contains("Consume callee + 1 arg; push result.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DisassemblyInstructionProfilingIsOptInAndResettable()
+    {
+        var host = CreateHost();
+        host.Eval("(define (disasm-profile-target n) (+ n 1))");
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+
+        try
+        {
+            Console.SetOut(output);
+            host.Eval("(disasm disasm-profile-target 'full)");
+            Assert.DoesNotContain("profile: exec=", output.ToString());
+
+            host.Eval("(disasm-profile #t)");
+            host.Eval("(disasm-profile-target 10)");
+            host.Eval("(disasm-profile #f)");
+            host.Eval("(disasm disasm-profile-target 'full)");
+            Assert.Contains(output.ToString().Split(Environment.NewLine),
+                line => line.Contains("prim=+/2", StringComparison.Ordinal)
+                    && line.Contains("profile: exec=1", StringComparison.Ordinal)
+                    && line.Contains("total=", StringComparison.Ordinal));
+
+            host.Eval("(disasm-profile 'reset)");
+            output.GetStringBuilder().Clear();
+            host.Eval("(disasm disasm-profile-target 'full)");
+            Assert.DoesNotContain("profile: exec=", output.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    [Fact]
     public void DisassemblyShowsOperandStackDepthAtEachInstruction()
     {
         var host = CreateHost();

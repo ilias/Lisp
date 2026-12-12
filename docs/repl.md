@@ -143,7 +143,15 @@ Best when primitive calls are extremely frequent and full per-call output is too
 - opcode column in readable long form or compact aliases (`ldc`, `ldv`, `jmp`, `ret`, ...)
 - net stack effect (`+1`, `-1`, `0`); calls and primitive invocations account for their argument counts
 - operand-stack depth (`SP`) on entry to each instruction, relative to the chunk's entry; `?` indicates conflicting depths at a control-flow join and `--` marks unreachable instructions
-- labeled operands (`const[N]`/`c[N]`, `sym[N]`/`s[N]`, `target=LNNNN`)
+- basic-block labels (`BNNNN`), with conditional branches showing both their false target and fall-through block
+- labeled operands (`const[N]`/`c[N]`, `sym[N]`/`s[N]`, `target=BNNNN`)
+- readable primitive names such as `+/2`, with built-in descriptions where available
+- short descriptions for all VM opcodes; call details include consumed arguments and result behavior
+- optional per-instruction execution counts and total elapsed time
+
+For example, `tail-call` shows that it reuses the current VM frame.
+Disassembling a built-in primitive directly (for example, `:disasm +`) also
+prints its short description when documented.
 
 Disassembly mode can be selected per call:
 
@@ -163,6 +171,24 @@ Set source-label verbosity from Scheme when needed:
 ```
 
 `disasm-verbose` controls source-label verbosity only; it is independent from `disasm` mode (`auto`/`full`/`compact`).
+
+### Per-instruction profiling
+
+Instruction profiling is opt-in. Enable it before running the code to inspect:
+
+```scheme
+(disasm-profile #t)
+(my-procedure 10)
+(disasm my-procedure)
+(disasm-profile #f)
+```
+
+Disassembly then includes cumulative execution counts and total elapsed time
+for each instruction that ran. Profiling remains enabled across evaluations until
+disabled; collected data remains available afterward. Clear the collected
+counts and timings with `(disasm-profile 'reset)`. Timing includes per-opcode
+timer overhead and is intended for comparison and hotspot discovery, not
+benchmark-grade measurement.
 
 ## Implementation Mapping
 

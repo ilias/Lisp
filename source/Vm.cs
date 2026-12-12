@@ -265,7 +265,11 @@ public static class Vm
                         break;
                     }
 
+                    int instructionIndex = frame.Pc;
+                    var instructionChunk = frame.Chunk;
                     var instr = code[frame.Pc++];
+                    using var instructionProfile = InterpreterContext.RequireCurrent()
+                        .StartVmInstructionProfile(instructionChunk, instructionIndex);
                     switch (instr.Op)
                     {
                     case OpCode.LOAD_CONST:
@@ -489,19 +493,7 @@ public static class Vm
     }
 
     private static string FormatPrimitiveName(Primitive primitive)
-    {
-        foreach (var kv in Prim.GetPrimitiveNamesForProfile())
-        {
-            if (!Prim.TryGetPrimitive(kv, out var candidate))
-                continue;
-            if (candidate == primitive)
-                return kv;
-        }
-
-        const string suffix = "_Prim";
-        string name = primitive.Method.Name;
-        return name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : name;
-    }
+        => Prim.GetPrimitiveDisplayName(primitive);
 
     private static string IndentText(int indent) => new(' ', Math.Max(0, indent));
 
@@ -817,6 +809,36 @@ public static class Vm
         _ => op.ToString().ToLowerInvariant().PadRight(9),
     };
 
+    private static string FormatArgumentCount(int count)
+        => count == 1 ? "1 arg" : $"{count} args";
+
+    private static string GetOpcodeShortDescription(Instruction instruction, Chunk chunk)
+        => instruction.Op switch
+        {
+            OpCode.LOAD_CONST => "Push constant.",
+            OpCode.LOAD_VAR => "Load binding; push value.",
+            OpCode.STORE_VAR => "Update existing binding.",
+            OpCode.DEFINE_VAR => "Define binding in current environment.",
+            OpCode.POP => "Discard top stack value.",
+            OpCode.JUMP => "Jump to target.",
+            OpCode.JUMP_IF_FALSE => "Pop condition; jump if false.",
+            OpCode.RETURN => "Return result to caller.",
+            OpCode.MAKE_CLOSURE => "Create closure in current environment.",
+            OpCode.CALL => $"Consume callee + {FormatArgumentCount(instruction.Operand)}; push result.",
+            OpCode.CALL_LIST => "Consume callee + argument list; push result.",
+            OpCode.TAIL_CALL => $"Consume callee + {FormatArgumentCount(instruction.Operand)}; tail-call reuses frame; result returns to caller.",
+            OpCode.TAIL_CALL_LIST => "Consume callee + argument list; tail-call reuses frame; result returns to caller.",
+            OpCode.PRIM => Prim.GetShortDescription(
+                chunk.Primitives[Instruction.UnpackPrimOperand(instruction.Operand).PrimIdx])
+                ?? $"Call a built-in primitive with {Instruction.UnpackPrimOperand(instruction.Operand).Argc} arguments.",
+            OpCode.PRIM_LIST => Prim.GetShortDescription(chunk.Primitives[instruction.Operand])
+                ?? "Call a built-in primitive with an argument list from the stack.",
+            OpCode.DEFINE_LIBRARY => "Evaluate define-library form.",
+            OpCode.EVAL => "Evaluate datum in current environment.",
+            OpCode.INTERP => "Execute AST via interpreter fallback.",
+            _ => instruction.Op.ToString(),
+        };
+
     private static bool UseCompactDisassembly(Chunk chunk, DisassemblyMode mode)
         => mode switch
         {
@@ -828,21 +850,33 @@ public static class Vm
     private static bool IsJumpInstruction(OpCode op)
         => op is OpCode.JUMP or OpCode.JUMP_IF_FALSE;
 
-    private static HashSet<int> CollectJumpTargets(Chunk chunk)
+    private static HashSet<int> CollectBasicBlockStarts(Chunk chunk)
     {
-        HashSet<int> targets = [];
+        HashSet<int> starts = [];
+        if (chunk.Code.Count > 0)
+            starts.Add(0);
+
         for (int i = 0; i < chunk.Code.Count; i++)
         {
             var instr = chunk.Code[i];
-            if (!IsJumpInstruction(instr.Op))
-                continue;
-
-            int target = instr.Operand;
-            if (target >= 0 && target < chunk.Code.Count)
-                targets.Add(target);
+            if (IsJumpInstruction(instr.Op))
+            {
+                if (instr.Operand >= 0 && instr.Operand < chunk.Code.Count)
+                    starts.Add(instr.Operand);
+                if (i + 1 < chunk.Code.Count)
+                    starts.Add(i + 1);
+            }
+            else if (instr.Op is (OpCode.RETURN or OpCode.TAIL_CALL or OpCode.TAIL_CALL_LIST)
+                && i + 1 < chunk.Code.Count)
+            {
+                starts.Add(i + 1);
+            }
         }
-        return targets;
+        return starts;
     }
+
+    private static string FormatBlockTarget(int target, int instructionCount)
+        => target >= 0 && target < instructionCount ? $"B{target:D4}" : "exit";
 
     private static string FormatJumpDirection(int fromPc, int targetPc)
     {
@@ -997,7 +1031,7 @@ public static class Vm
     public static void Disassemble(Chunk chunk, string name = "top-level", string indent = "", DisassemblyMode mode = DisassemblyMode.Auto)
     {
         ConsoleOutput.WriteDisassemblyHeader(indent, name, chunk.Code.Count);
-        var jumpTargets = CollectJumpTargets(chunk);
+        var basicBlockStarts = CollectBasicBlockStarts(chunk);
         bool compact = UseCompactDisassembly(chunk, mode);
 
         if (indent == "")
@@ -1047,11 +1081,11 @@ public static class Vm
         for (int i = 0; i < chunk.Code.Count; i++)
         {
             var instr = chunk.Code[i];
-            if (jumpTargets.Contains(i))
+            if (basicBlockStarts.Contains(i))
             {
                 ConsoleOutput.WriteLineSegments(
                 [
-                    new(indent + "  L", ConsoleColor.DarkCyan),
+                    new(indent + "  B", ConsoleColor.DarkCyan),
                     new(i.ToString("D4"), ConsoleColor.Cyan),
                     new(":", ConsoleColor.DarkCyan),
                 ]);
@@ -1100,9 +1134,17 @@ public static class Vm
                     segments.Add(new(chunk.Symbols[instr.Operand].ToString()!, ConsoleColor.Magenta));
                     break;
                 case OpCode.JUMP:
+                    segments.Add(new("target=", ConsoleColor.DarkGray));
+                    segments.Add(new(FormatBlockTarget(instr.Operand, chunk.Code.Count), ConsoleColor.Yellow));
+                    segments.Add(new("  (", ConsoleColor.DarkGray));
+                    segments.Add(new(FormatJumpDirection(i, instr.Operand), ConsoleColor.DarkYellow));
+                    segments.Add(new(")", ConsoleColor.DarkGray));
+                    break;
                 case OpCode.JUMP_IF_FALSE:
-                    segments.Add(new(compact ? "L" : "target=L", ConsoleColor.DarkGray));
-                    segments.Add(new(instr.Operand.ToString("D4"), ConsoleColor.Yellow));
+                    segments.Add(new("false->", ConsoleColor.DarkGray));
+                    segments.Add(new(FormatBlockTarget(instr.Operand, chunk.Code.Count), ConsoleColor.Yellow));
+                    segments.Add(new(", fallthrough->", ConsoleColor.DarkGray));
+                    segments.Add(new(FormatBlockTarget(i + 1, chunk.Code.Count), ConsoleColor.Yellow));
                     segments.Add(new("  (", ConsoleColor.DarkGray));
                     segments.Add(new(FormatJumpDirection(i, instr.Operand), ConsoleColor.DarkYellow));
                     segments.Add(new(")", ConsoleColor.DarkGray));
@@ -1139,7 +1181,8 @@ public static class Vm
                 case OpCode.PRIM:
                 {
                     var (primIdx, argc) = Instruction.UnpackPrimOperand(instr.Operand);
-                    string mname = chunk.Primitives[primIdx].Method.Name;
+                    var primitive = chunk.Primitives[primIdx];
+                    string mname = Prim.GetPrimitiveDisplayName(primitive);
                     segments.Add(new(compact ? "p=" : "prim=", ConsoleColor.DarkGray));
                     segments.Add(new(mname, ConsoleColor.Green));
                     segments.Add(new("/", ConsoleColor.DarkGray));
@@ -1148,7 +1191,8 @@ public static class Vm
                 }
                 case OpCode.PRIM_LIST:
                 {
-                    string mname = chunk.Primitives[instr.Operand].Method.Name;
+                    var primitive = chunk.Primitives[instr.Operand];
+                    string mname = Prim.GetPrimitiveDisplayName(primitive);
                     segments.Add(new(compact ? "p=" : "prim=", ConsoleColor.DarkGray));
                     segments.Add(new(mname, ConsoleColor.Green));
                     segments.Add(new("/list", ConsoleColor.DarkGray));
@@ -1177,6 +1221,15 @@ public static class Vm
                         segments.Add(new(instr.Operand.ToString(), ConsoleColor.Yellow));
                     }
                     break;
+            }
+            segments.Add(new("  ; ", ConsoleColor.DarkGray));
+            segments.Add(new(GetOpcodeShortDescription(instr, chunk), ConsoleColor.DarkGray));
+            if (InterpreterContext.Current is { } context
+                && context.TryGetVmInstructionProfile(chunk, i, out var profile))
+            {
+                double elapsedMs = profile.ElapsedTicks * 1000d / Stopwatch.Frequency;
+                segments.Add(new("  profile: ", ConsoleColor.DarkGray));
+                segments.Add(new($"exec={profile.Executions} total={elapsedMs:F3}ms", ConsoleColor.DarkYellow));
             }
             ConsoleOutput.WriteLineSegments(segments);
         }

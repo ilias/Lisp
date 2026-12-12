@@ -33,6 +33,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["env"] = Env_Prim,
         ["disasm"] = Disasm_Prim,
         ["disasm-threshold"] = DisasmThreshold_Prim,
+        ["disasm-profile"] = DisasmProfile_Prim,
         ["doc"] = Doc_Prim,
         ["apropos"] = Apropos_Prim,
         ["car"] = Car_Prim,
@@ -165,6 +166,43 @@ public class Prim(Primitive prim, Pair? args) : Expression
 
     public static string? GetDocumentation(string name) =>
         _primDocs.TryGetValue(name, out var documentation) ? documentation : null;
+
+    internal static string GetPrimitiveDisplayName(Primitive primitive)
+    {
+        string? fallback = null;
+        foreach (var (name, candidate) in _allPrimitives)
+        {
+            if (candidate != primitive)
+                continue;
+
+            fallback ??= name;
+            if (_primDocs.ContainsKey(name) && !name.StartsWith('%'))
+                return name;
+        }
+
+        return fallback ?? primitive.Method.Name;
+    }
+
+    internal static string? GetShortDescription(Primitive primitive)
+    {
+        string displayName = GetPrimitiveDisplayName(primitive);
+        if (_primDocs.TryGetValue(displayName, out var displayDocumentation))
+        {
+            int displayArrow = displayDocumentation.IndexOf('→');
+            return (displayArrow >= 0 ? displayDocumentation[(displayArrow + 1)..] : displayDocumentation).Trim();
+        }
+
+        foreach (var (name, candidate) in _allPrimitives)
+        {
+            if (candidate != primitive || !_primDocs.TryGetValue(name, out var documentation))
+                continue;
+
+            int arrow = documentation.IndexOf('→');
+            return (arrow >= 0 ? documentation[(arrow + 1)..] : documentation).Trim();
+        }
+
+        return null;
+    }
 
     public static object New_Prim(Pair args)
     {
@@ -435,6 +473,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["apropos"]               = "(apropos query) → List all definitions matching a substring.",
         ["disasm"]                = "(disasm proc [mode]) → Show disassembly; mode is 'auto (default), 'full, or 'compact.",
         ["disasm-threshold"]      = "(disasm-threshold [n]) → Get/set auto compact threshold (instruction count, default 40).",
+        ["disasm-profile"]        = "(disasm-profile [#t|#f|'reset]) → Opt in to per-instruction execution counts and timings; 'reset clears collected data.",
         ["load"]                  = "(load filename [echo?]) → Evaluate a Scheme source file.",
 
         // Continuations and control
@@ -652,7 +691,9 @@ public class Prim(Primitive prim, Pair? args) : Expression
                 break;
             }
             case Primitive prim:
-                ConsoleOutput.WriteDisassemblyHeader($"(built-in primitive: {prim.Method.Name})");
+                ConsoleOutput.WriteDisassemblyHeader($"(built-in primitive: {GetPrimitiveDisplayName(prim)})");
+                if (GetShortDescription(prim) is { } description)
+                    ConsoleOutput.WriteDisassemblyLine($"  {description}");
                 break;
             default:
                 ConsoleOutput.WriteDisassemblyHeader($"(not a procedure: {Util.Dump(arg)})");
@@ -681,6 +722,27 @@ public class Prim(Primitive prim, Pair? args) : Expression
 
         Vm.CompactDisassemblyThreshold = threshold;
         return threshold;
+    }
+
+    public static object DisasmProfile_Prim(Pair? args)
+    {
+        var context = InterpreterContext.RequireCurrent();
+        if (Pair.IsNull(args))
+            return context.VmInstructionProfilingEnabled;
+        if (args?.CdrPair is Pair tail && !Pair.IsNull(tail))
+            throw new LispException("disasm-profile: expected (disasm-profile [#t|#f|'reset])");
+
+        if (args?.car is Symbol symbol && symbol.ToString() == "reset")
+        {
+            context.ResetVmInstructionProfile();
+            return Pair.Empty;
+        }
+
+        if (args?.car is not bool enabled)
+            throw new LispException("disasm-profile: expected #t, #f, or 'reset");
+
+        context.VmInstructionProfilingEnabled = enabled;
+        return enabled;
     }
 
     public static object Call_Prim(Pair args) => Util.CallMethod(args, false);

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Lisp;
 
 public sealed record DebugFrameSnapshot(string ProcedureName, string Expression, string? SourceLocation);
@@ -17,6 +19,30 @@ internal readonly record struct FunctionProfileInvocation(
     FunctionProfileNode Node,
     FunctionProfileNode Parent,
     long StartedAt);
+
+internal readonly record struct VmInstructionProfileSnapshot(long Executions, long ElapsedTicks);
+
+internal readonly struct VmInstructionProfileScope : IDisposable
+{
+    private readonly InterpreterContext? _context;
+    private readonly Chunk? _chunk;
+    private readonly int _instructionIndex;
+    private readonly long _startedAt;
+
+    public VmInstructionProfileScope(InterpreterContext context, Chunk chunk, int instructionIndex)
+    {
+        _context = context;
+        _chunk = chunk;
+        _instructionIndex = instructionIndex;
+        _startedAt = Stopwatch.GetTimestamp();
+    }
+
+    public void Dispose()
+    {
+        if (_context is not null && _chunk is not null)
+            _context.RecordVmInstruction(_chunk, _instructionIndex, Stopwatch.GetTimestamp() - _startedAt);
+    }
+}
 
 public enum DebuggerStepMode { Into, Over, Out }
 
@@ -126,9 +152,11 @@ public sealed class InterpreterContext
     public bool LastValue { get; set; } = true;
     public bool Stats { get; set; }
     public bool Profile { get; set; }
+    public bool VmInstructionProfilingEnabled { get; set; }
     private readonly FunctionProfileNode _functionProfileRoot = new("<root>", 0);
     private int _functionProfileNodes;
     private bool _functionProfileTruncated;
+    private readonly ConditionalWeakTable<Chunk, Dictionary<int, VmInstructionProfileSnapshot>> _vmInstructionProfiles = new();
     public bool DebugEnabled { get; set; }
     public bool DebugSingleStep { get; set; }
     public bool DebugPaused { get; set; }
@@ -235,6 +263,28 @@ public sealed class InterpreterContext
             return;
         sample.Node.ElapsedTicks += Stopwatch.GetTimestamp() - sample.StartedAt;
     }
+
+    internal VmInstructionProfileScope StartVmInstructionProfile(Chunk chunk, int instructionIndex)
+        => VmInstructionProfilingEnabled ? new(this, chunk, instructionIndex) : default;
+
+    internal void RecordVmInstruction(Chunk chunk, int instructionIndex, long elapsedTicks)
+    {
+        var instructions = _vmInstructionProfiles.GetValue(chunk, static _ => []);
+        instructions.TryGetValue(instructionIndex, out var current);
+        instructions[instructionIndex] = new(current.Executions + 1, current.ElapsedTicks + elapsedTicks);
+    }
+
+    internal bool TryGetVmInstructionProfile(Chunk chunk, int instructionIndex, out VmInstructionProfileSnapshot profile)
+    {
+        if (_vmInstructionProfiles.TryGetValue(chunk, out var instructions)
+            && instructions.TryGetValue(instructionIndex, out profile))
+            return true;
+
+        profile = default;
+        return false;
+    }
+
+    internal void ResetVmInstructionProfile() => _vmInstructionProfiles.Clear();
 
     internal void ResetFunctionProfile()
     {
