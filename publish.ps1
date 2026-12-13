@@ -127,10 +127,9 @@ end
 
 		$publishDir = Join-Path "publish" $targetRid
 		$publishLibDir = Join-Path $publishDir "lib"
-		$publishCliLibDir = Join-Path $publishDir "_cli_lib"
 		$publishDocDir = Join-Path $publishDir "docs"
 
-		foreach ($directory in @($publishLibDir, $publishCliLibDir, $publishDocDir)) {
+		foreach ($directory in @($publishLibDir, $publishDocDir)) {
 			if (-not (Test-Path $directory)) {
 				New-Item -ItemType Directory -Path $directory | Out-Null
 			}
@@ -139,7 +138,6 @@ end
 		Copy-Item -Path "*.ss" -Destination $publishDir -Force
 		Copy-Item -Path "*.md" -Destination $publishDir -Force
 		Copy-Item -Path "lib\*.ss" -Destination $publishLibDir -Force
-		Copy-Item -Path "_cli_lib\*.ss" -Destination $publishCliLibDir -Force
 		Copy-Item -Path "docs\*" -Destination $publishDocDir -Recurse -Force
 
 		$markdownFiles = Get-ChildItem -Path $publishDir -Filter "*.md" -Recurse -File
