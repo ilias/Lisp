@@ -74,6 +74,8 @@
                                           (lambda () expr)
                                           (lambda (v...) (let-values (rest...) body...)))))
 
+;; (let*-values (((v ...) expr) ...) body ...) -- bind multiple values sequentially.
+;; Each binding is visible to subsequent expressions and the body.
 (macro let*-values ()
   ((_ () body...)                       (begin body...))
   ((_ (((v) expr) rest...) body...)     (let ((v expr)) (let*-values (rest...) body...)))

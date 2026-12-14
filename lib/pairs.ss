@@ -33,32 +33,59 @@
 ;; Example: (cadr '(a b c)) ==> b   (same as (car (cdr ...)))
 ;; Example: (caddr '(a b c)) ==> c
 (define (caar   x)      (car (car x)))
+;; (cadr x) -- return the first element of the tail of x.
 (define (cadr   x)      (car (cdr x)))
+;; (cdar x) -- return the tail of the first element of x.
 (define (cdar   x)      (cdr (car x)))
+;; (cddr x) -- return the tail of the tail of x.
 (define (cddr   x)      (cdr (cdr x)))
+;; (caaar x) -- apply car three times to x.
 (define (caaar  x)      (caar (car x)))
+;; (caadr x) -- apply cdr, then car twice, to x.
 (define (caadr  x)      (caar (cdr x)))
+;; (cadar x) -- apply car, then cdr, then car to x.
 (define (cadar  x)      (cadr (car x)))
+;; (caddr x) -- return the third element of x.
 (define (caddr  x)      (cadr (cdr x)))
+;; (cdaar x) -- apply car twice, then cdr, to x.
 (define (cdaar  x)      (cdar (car x)))
+;; (cdadr x) -- apply cdr, then car, then cdr to x.
 (define (cdadr  x)      (cdar (cdr x)))
+;; (cddar x) -- apply car, then cdr twice, to x.
 (define (cddar  x)      (cddr (car x)))
+;; (cdddr x) -- apply cdr three times to x.
 (define (cdddr  x)      (cddr (cdr x)))
+;; (caaaar x) -- apply car four times to x.
 (define (caaaar x)      (caaar (car x)))
+;; (caaadr x) -- apply cdr, then car three times, to x.
 (define (caaadr x)      (caaar (cdr x)))
+;; (caadar x) -- apply car, cdr, car, and car to x.
 (define (caadar x)      (caadr (car x)))
+;; (caaddr x) -- apply cdr, cdr, car, and car to x.
 (define (caaddr x)      (caadr (cdr x)))
+;; (cadaar x) -- apply car, car, cdr, and car to x.
 (define (cadaar x)      (cadar (car x)))
+;; (cadadr x) -- apply cdr, car, cdr, and car to x.
 (define (cadadr x)      (cadar (cdr x)))
+;; (caddar x) -- apply car, cdr, cdr, and car to x.
 (define (caddar x)      (caddr (car x)))
+;; (cadddr x) -- return the fourth element of x.
 (define (cadddr x)      (caddr (cdr x)))
+;; (cdaaar x) -- apply car, car, car, and cdr to x.
 (define (cdaaar x)      (cdaar (car x)))
+;; (cdaadr x) -- apply cdr, car, car, and cdr to x.
 (define (cdaadr x)      (cdaar (cdr x)))
+;; (cdadar x) -- apply car, cdr, car, and cdr to x.
 (define (cdadar x)      (cdadr (car x)))
+;; (cdaddr x) -- apply cdr, cdr, car, and cdr to x.
 (define (cdaddr x)      (cdadr (cdr x)))
+;; (cddaar x) -- apply car, car, cdr, and cdr to x.
 (define (cddaar x)      (cddar (car x)))
+;; (cddadr x) -- apply cdr, car, cdr, and cdr to x.
 (define (cddadr x)      (cddar (cdr x)))
+;; (cdddar x) -- apply car, cdr, cdr, and cdr to x.
 (define (cdddar x)      (cdddr (car x)))
+;; (cddddr x) -- apply cdr four times to x.
 (define (cddddr x)      (cdddr (cdr x)))
 
 ;; (cons a ls) -- create a new pair with car=a and cdr=ls.
@@ -261,6 +288,7 @@
 (define second  cadr)
 (define third   caddr)
 (define fourth  cadddr)
+;; (fifth x) -- return the fifth element of x.
 (define (fifth x)         (car (cddddr x)))
 
 ;; (atom? x) -- #t if x is not a pair (i.e., is an atomic value).

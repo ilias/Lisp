@@ -10,6 +10,8 @@
 (macro make-vector ()
  ((_ n)      (MAKE-VECTOR n 0))
  ((_ n a...) (MAKE-VECTOR n a...)))
+;; (MAKE-VECTOR n [fill]) -- helper for make-vector; construct a vector filled with fill.
+;; Without fill, the helper returns an empty vector; make-vector supplies its own default.
 (define (MAKE-VECTOR n . obj) 
    (do ((v '() v) (i 1 (+ i 1)) (o (if (null? obj) '() (car obj)) o))
        ((or (> i n) (null? o)) (list->vector v))

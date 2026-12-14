@@ -245,8 +245,7 @@ public sealed class InterpreterHost
                     if (value is not (Closure or Primitive)) continue;
                     var name = symbol.ToString()!;
                     output.GetStringBuilder().Clear();
-                    if (value is Closure || Prim.list.ContainsKey(name))
-                        Prim.Doc_Prim(new Pair(symbol));
+                    Prim.Doc_Prim(new Pair(symbol));
                     entries.Add(new LibraryEntry(name, value is Closure ? "Procedures" : "Primitives", output.ToString().Trim()));
                 }
                 foreach (var symbol in context.Macros.Keys)

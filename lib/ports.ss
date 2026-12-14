@@ -28,6 +28,7 @@
           (set! *INPUT* old-input)
           (set! *INPUT-BUFFER* old-buf)
           v))))
+;; (INPUT-PORT args) -- return the first optional port in args, or the current input port.
 (define (INPUT-PORT x)                    (if (null? x) (current-input-port) (car x)))
 ;; (read [port]) -- parse and return one Lisp datum from the input buffer.
 ;; Example: (with-input-from-file "data.ss" read) ==> first form in file
@@ -148,7 +149,9 @@
     (call port 'Write char)))
 ;; (writeline x) / (newline [port]) -- write a newline to the current output port.
 (define (writeline . x)                    (call (current-output-port) 'WriteLine ,@x))
+;; (OUTPUT-PORT args) -- return the first optional port in args, or the current output port.
 (define (OUTPUT-PORT x)                    (if (null? x) (current-output-port) (car x)))
+;; (newline [port]) -- write a newline to port, defaulting to the current output port.
 (define (newline . rest)
   (let ((port (if (null? rest) (current-output-port) (car rest))))
     (call port 'WriteLine "")))

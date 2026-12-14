@@ -6,6 +6,8 @@ For complete API details, see [reference.md#standard-library-reference](referenc
 ## Scope
 
 This guide groups the library surface loaded from `init.ss` and `lib/`.
+Use `:doc NAME` in the REPL, or **Library browser** in Lisp Lab, to inspect
+the documentation and signature of a loaded procedure, primitive, or macro.
 
 ## Sequence Construction
 

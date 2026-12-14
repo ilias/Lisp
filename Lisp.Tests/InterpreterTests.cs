@@ -281,11 +281,46 @@ public sealed class InterpreterTests
             && entry.Documentation.Contains("define"));
         Assert.Contains(entries, entry => entry.Name == "number?" && entry.Category == "Primitives"
             && entry.Documentation.Contains("(number? x)"));
+        Assert.All(entries.Where(entry => entry.Category is "Procedures" or "Macros"),
+            entry => Assert.Contains(";;", entry.Documentation));
+        Assert.All(entries, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Documentation), entry.Name));
+        Assert.Contains(entries, entry => entry.Name == "exact" && entry.Documentation.Contains("inexact->exact"));
+        Assert.Contains(entries, entry => entry.Name == "inexact" && entry.Documentation.Contains("exact->inexact"));
+        Assert.Contains(entries, entry => entry.Name == "unify" && entry.Documentation.Contains("unify two term trees"));
         Assert.DoesNotContain(entries, entry => entry.Name == "http-get");
         Assert.Null((await session.EvalAsync("(define (user-only x) x)", false, CancellationToken.None)).Error);
         Assert.DoesNotContain(entries, entry => entry.Name == "user-only");
         var history = await session.EvalAsync(":history", false, CancellationToken.None);
         Assert.DoesNotContain(":doc", history.Output);
+    }
+
+    [Fact]
+    public async Task UnificationDocumentationDoesNotChangeItsResults()
+    {
+        var session = new LispSession();
+        foreach (var expression in new[]
+        {
+            "(equal? (unify 'x 'y) 'y)",
+            "(equal? (unify '(f x (h)) '(f (h) y)) '(f (h) (h)))",
+            "(equal? (unify '(f x) '(g x)) \"clash\")",
+            "(equal? (unify '(f (g x) y) '(f y x)) \"cycle\")"
+        })
+        {
+            var result = await session.EvalAsync(expression, false, CancellationToken.None);
+            Assert.Null(result.Error);
+            Assert.Equal("#t", result.Result);
+        }
+        var doc = await session.EvalAsync(":doc exact", false, CancellationToken.None);
+        Assert.Contains("inexact->exact", doc.Output);
+    }
+
+    [Fact]
+    public void FullProfileLibraryExposesStartupDocumentation()
+    {
+        var entries = CreateHost().GetLibraryEntries();
+        Assert.All(entries, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Documentation), entry.Name));
+        Assert.All(entries.Where(entry => entry.Category is "Procedures" or "Macros"),
+            entry => Assert.Contains(";;", entry.Documentation));
     }
 
     [Fact]

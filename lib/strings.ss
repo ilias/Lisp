@@ -10,18 +10,28 @@
 ;; All comparison functions accept two or more strings and chain like numeric comparisons.
 ;; (string<? "abc" "abd") ==> #t
 (define (string<? . l)      (COMPARE-ALL (lambda (a b) (<  (STRCMP? a b #f) 0)) ,@l))
+;; (string<=? s ...) -- compare consecutive strings in nondecreasing order.
 (define (string<=? . l)     (COMPARE-ALL (lambda (a b) (<= (STRCMP? a b #f) 0)) ,@l))
+;; (string=? s ...) -- compare consecutive strings for equality.
 (define (string=? . l)      (COMPARE-ALL (lambda (a b) (=  (STRCMP? a b #f) 0)) ,@l))
+;; (string<>? s ...) -- check that consecutive strings differ.
 (define (string<>? . l)     (COMPARE-ALL (lambda (a b) (<> (STRCMP? a b #f) 0)) ,@l))
+;; (string>=? s ...) -- compare consecutive strings in nonincreasing order.
 (define (string>=? . l)     (COMPARE-ALL (lambda (a b) (>= (STRCMP? a b #f) 0)) ,@l))
+;; (string>? s ...) -- compare consecutive strings in strictly descending order.
 (define (string>?  . l)     (COMPARE-ALL (lambda (a b) (>  (STRCMP? a b #f) 0)) ,@l))
 
 ;; --- String comparison (case-insensitive) ---
 (define (string-ci<? . l)   (COMPARE-ALL (lambda (a b) (<  (STRCMP? a b #t) 0)) ,@l))
+;; (string-ci<=? s ...) -- compare consecutive strings in nondecreasing order, ignoring case.
 (define (string-ci<=? . l)  (COMPARE-ALL (lambda (a b) (<= (STRCMP? a b #t) 0)) ,@l))
+;; (string-ci=? s ...) -- compare consecutive strings for equality, ignoring case.
 (define (string-ci=? . l)   (COMPARE-ALL (lambda (a b) (=  (STRCMP? a b #t) 0)) ,@l))
+;; (string-ci<>? s ...) -- check that consecutive strings differ, ignoring case.
 (define (string-ci<>? . l)  (COMPARE-ALL (lambda (a b) (<> (STRCMP? a b #t) 0)) ,@l))
+;; (string-ci>=? s ...) -- compare consecutive strings in nonincreasing order, ignoring case.
 (define (string-ci>=? . l)  (COMPARE-ALL (lambda (a b) (>= (STRCMP? a b #t) 0)) ,@l))
+;; (string-ci>? s ...) -- compare consecutive strings in strictly descending order, ignoring case.
 (define (string-ci>?  . l)  (COMPARE-ALL (lambda (a b) (>  (STRCMP? a b #t) 0)) ,@l))
 
 ;; --- String accessors and basic operations ---
@@ -37,6 +47,7 @@
                  (call c 'ToString) 
                  (substring s (+ n 1) (string-length s)))) 
 
+;; (STRAPPEND s a) -- append the .NET string representation of a to s.
 (define (STRAPPEND s a)     (call s 'Insert (string-length s) (call a 'ToString)))
 ;; (string-copy s) -- return a copy of string s.
 (define (string-copy a)     (string-append a))

@@ -429,6 +429,8 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["denominator"]           = "(denominator x) → Denominator of a rational.",
         ["exact->inexact"]        = "(exact->inexact x) → Convert exact number to inexact (floating-point).",
         ["inexact->exact"]        = "(inexact->exact x) → Convert inexact number to exact rational.",
+        ["exact"]                 = "(exact x) → Convert an inexact number to exact; alias for inexact->exact.",
+        ["inexact"]               = "(inexact x) → Convert an exact number to inexact; alias for exact->inexact.",
         ["magnitude"]             = "(magnitude z) → Absolute value for reals; modulus |z| for complex.",
         ["angle"]                 = "(angle z) → Phase angle in radians (-π, π].",
         ["real-part"]             = "(real-part z) → Real component of a complex or real number.",
@@ -526,6 +528,14 @@ public class Prim(Primitive prim, Pair? args) : Expression
             if (!string.IsNullOrEmpty(macroDoc))
                 ConsoleOutput.Writer.WriteLine(macroDoc);
             ConsoleOutput.Writer.WriteLine($"(macro {name})");
+            return Pair.Empty;
+        }
+
+        if (val is Primitive primitive && !list.ContainsKey(name))
+        {
+            var description = GetShortDescription(primitive);
+            ConsoleOutput.Writer.WriteLine(_primDocs.TryGetValue(name, out var aliasDoc) ? aliasDoc
+                : description is null ? $"[built-in]  {name}" : $"({name}) → {description}");
             return Pair.Empty;
         }
 

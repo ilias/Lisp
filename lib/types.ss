@@ -30,5 +30,6 @@
 ;; (symbols->vector) / (symbols->list) -- return all interned symbols.
 (define (symbols->vector)
   (new 'System.Collections.ArrayList (get (get 'Lisp.Symbol 'syms) 'Keys)))
+;; (symbols->list) -- return the names of interned symbols as a list.
 (define (symbols->list)    (vector->list (symbols->vector)))
 

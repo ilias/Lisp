@@ -10,21 +10,31 @@
 ;; (char<? c1 c2 ...)  -- strict ascending order
 ;; (char<=? c1 c2 ...) -- non-strict ascending
 ;; (char=? c1 c2 ...)  -- all equal
-;; (char<>? c1 c2 ...) -- all unequal (pairwise)
+;; (char<>? c1 c2 ...) -- consecutive characters differ
 ;; (char>=? c1 c2 ...) -- non-strict descending
 ;; (char>? c1 c2 ...)  -- strict descending
 (define (char<? . l)         (COMPARE-ALL (lambda (a b) (<  (STRCMP? a b #f) 0)) ,@l))
+;; (char<=? c ...) -- #t when consecutive characters are in nondecreasing order.
 (define (char<=? . l)        (COMPARE-ALL (lambda (a b) (<= (STRCMP? a b #f) 0)) ,@l))
+;; (char=? c ...) -- #t when consecutive characters are equal.
 (define (char=? . l)         (COMPARE-ALL (lambda (a b) (=  (STRCMP? a b #f) 0)) ,@l))
+;; (char<>? c ...) -- #t when consecutive characters differ.
 (define (char<>? . l)        (COMPARE-ALL (lambda (a b) (<> (STRCMP? a b #f) 0)) ,@l))
+;; (char>=? c ...) -- #t when consecutive characters are in nonincreasing order.
 (define (char>=? . l)        (COMPARE-ALL (lambda (a b) (>= (STRCMP? a b #f) 0)) ,@l))
+;; (char>? c ...) -- #t when consecutive characters are in strictly descending order.
 (define (char>?  . l)        (COMPARE-ALL (lambda (a b) (>  (STRCMP? a b #f) 0)) ,@l))
 ;; Case-insensitive variants (char-ci*?):
 (define (char-ci<? . l)      (COMPARE-ALL (lambda (a b) (<  (STRCMP? a b #t) 0)) ,@l))
+;; (char-ci<=? c ...) -- compare consecutive characters in nondecreasing order, ignoring case.
 (define (char-ci<=? . l)     (COMPARE-ALL (lambda (a b) (<= (STRCMP? a b #t) 0)) ,@l))
+;; (char-ci=? c ...) -- compare consecutive characters for equality, ignoring case.
 (define (char-ci=? . l)      (COMPARE-ALL (lambda (a b) (=  (STRCMP? a b #t) 0)) ,@l))
+;; (char-ci<>? c ...) -- check that consecutive characters differ, ignoring case.
 (define (char-ci<>? . l)     (COMPARE-ALL (lambda (a b) (<> (STRCMP? a b #t) 0)) ,@l))
+;; (char-ci>=? c ...) -- compare consecutive characters in nonincreasing order, ignoring case.
 (define (char-ci>=? . l)     (COMPARE-ALL (lambda (a b) (>= (STRCMP? a b #t) 0)) ,@l))
+;; (char-ci>? c ...) -- compare consecutive characters in strictly descending order, ignoring case.
 (define (char-ci>?  . l)     (COMPARE-ALL (lambda (a b) (>  (STRCMP? a b #t) 0)) ,@l))
 
 ;; Character classification predicates:
@@ -34,14 +44,19 @@
 ;; (char-upper-case? c) -- #t if c is uppercase
 ;; (char-whitespace? c) -- #t if c is whitespace (space, tab, newline, etc.)
 (define (char-alphabetic? c) (call-static 'System.Char    'IsLetter c))
+;; (char-numeric? c) -- #t if c is a Unicode decimal digit.
 (define (char-numeric? c)    (call-static 'System.Char    'IsDigit c))
+;; (char-lower-case? c) -- #t if c is a lowercase Unicode character.
 (define (char-lower-case? c) (call-static 'System.Char    'IsLower c))
+;; (char-upper-case? c) -- #t if c is an uppercase Unicode character.
 (define (char-upper-case? c) (call-static 'System.Char    'IsUpper c))
+;; (char-whitespace? c) -- #t if c is a Unicode whitespace character.
 (define (char-whitespace? c) (call-static 'System.Char    'IsWhiteSpace c))
 
 ;; (char-upcase c)   -- return the uppercase version of c.
 ;; (char-downcase c) -- return the lowercase version of c.
 (define (char-upcase c)      (call-static 'System.Char    'ToUpper c))
+;; (char-downcase c) -- return the lowercase character using the current culture.
 (define (char-downcase c)    (call-static 'System.Char    'ToLower c))
 
 ;; (char->integer c) -- Unicode code point of c.
@@ -49,6 +64,7 @@
 ;; Example: (char->integer #\A) ==> 65
 ;; Example: (integer->char 65)  ==> #\A
 (define (char->integer c)    (call-static 'System.Convert 'ToInt32 c))
+;; (integer->char i) -- convert an integer to a .NET UTF-16 character.
 (define (integer->char i)    (call-static 'System.Convert 'ToChar i))
 
 ;; (char->digit c [radix]) -- convert character to a numeric digit value.

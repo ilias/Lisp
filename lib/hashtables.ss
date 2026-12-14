@@ -59,6 +59,7 @@
 ;; hash-table-for-each is an alias.
 (define (hash-table-walk ht proc)
   (for-each (lambda (k) (proc k (get ht 'Item k))) (hash-table-keys ht)))
+;; (hash-table-for-each ht proc) -- call proc with each key and value in ht.
 (define (hash-table-for-each ht proc)  (hash-table-walk ht proc))
 ;; (hash-table-update! ht key f [default-thunk]) -- replace value at key with (f old-val).
 ;; If key absent, optional default-thunk is called to supply the initial value.

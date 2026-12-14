@@ -252,6 +252,7 @@
                     (map-more (cdr ls)
                               (map cdr more)))))))) 
 
+;; (%for-each-n f lists) -- apply f to corresponding elements until the first list ends.
 (define (%for-each-n f lsts)
   (let loop ((lsts lsts))
     (if (or (null? lsts) (null? (car lsts)))

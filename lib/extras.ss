@@ -175,6 +175,9 @@
 ;; cute is identical to cut under strict (applicative-order) evaluation.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; (cut proc arg ...) -- return a procedure that fills each <> slot from its arguments.
+;; Fixed arguments are evaluated before cut is called; extra supplied arguments are ignored.
+;; cute is an alias of cut. Too few supplied arguments cause an error.
 (define (cut proc . args)
   (let ((slot <>))   ; capture <> (the not-equal procedure) as the sentinel
     (lambda rest-args

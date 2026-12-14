@@ -6,12 +6,15 @@
 ;; (debug-break 'name) -- register a breakpoint label for the debugger.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; (debug x) -- enable debugger hooks when x is truthy; disable them when x is #f.
 (define (debug x)
   (set 'Lisp.Program 'Debug (if x #t #f)))
 
+;; (debug-step x) -- enable or disable single-step debugger messages.
 (define (debug-step x)
   (set 'Lisp.Program 'DebugSingleStep (if x #t #f)))
 
+;; (debug-break name) -- register a named debugger breakpoint.
 (define (debug-break x)
   (call-static 'Lisp.Program 'AddBreakpoint x))
 
@@ -20,6 +23,7 @@
 ;; (trace #t/#f) -- enable or disable execution tracing globally.
 ;; When enabled, every function call and return is printed.
 (define (*traceHash*)      (get 'Lisp.Expression 'traceHash))
+;; (trace x) -- enable or disable execution tracing; use trace-add to select names.
 (define (trace x)          (set 'Lisp.Expression 'Trace (if x #t #f)))
 ;; (trace-add 'name ...) -- trace specific symbols (after (trace #t)).
 ;; Example: (trace #t) (trace-add 'member 'map)
@@ -103,6 +107,7 @@
 (define (show-input-lines x)
   (set 'Lisp.Program 'ShowInputLines (if x #t #f)))
 
+;; (showlines x) -- enable or disable input-line display; alias for show-input-lines.
 (define (showlines x)
   (show-input-lines x))
 
@@ -157,12 +162,14 @@
 ;; (macros->vector) / (macros->list) -- return all currently-defined macro names.
 (define (macros->vector) 
   (new 'System.Collections.ArrayList (get (get 'Lisp.Macro 'CurrentDefinitions) 'Keys)))
+;; (macros->list) -- return the names of currently defined macros as a list.
 (define (macros->list)  (vector->list (macros->vector)))
 ;; (macro-body x) -- return the pattern/template pairs of macro x.
 (define (macro-body x)  (cdr (get (get 'Lisp.Macro 'CurrentDefinitions) 'Item x)))
 ;; (macro-const x) -- return the literal keywords list of macro x.
 (define (macro-const x) (car (get (get 'Lisp.Macro 'CurrentDefinitions) 'Item x)))
 
+;; (*displayMacros*) -- display the definitions and documentation of current macros.
 (define *displayMacros* 
   (lambda ()
     (let ((x (macros->vector)))
@@ -183,6 +190,7 @@
           (display "\n)\n"))))))
 ;; (macro-env) / (macros-env) -- display all currently-defined macros and their pattern/template pairs.
 (define (macro-env) (*displayMacros*))
+;; (macros-env) -- display current macro definitions; alias for macro-env.
 (define (macros-env) (*displayMacros*))
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Procedures -- c# type Lisp.Closure
@@ -193,9 +201,11 @@
 
 ;; (procedure? x) / (closure? x) -- #t if x is a compiled closure.
 (define (PROCEDURE? x)   (call (get 'Lisp.Program 'CurrentInitEnv) 'Apply x))
+;; (procedure? x) -- #t if x is a Scheme closure or primitive procedure.
 (define (procedure? x)
   (or (closure? x)
       (call (get-type "Lisp.Primitive") 'IsInstanceOfType x)))
+;; (closure? x) -- #t if x is a Scheme closure.
 (define (closure? x)     (call (get-type "Lisp.Closure") 'IsInstanceOfType x))
 ;; (closure-args f) -- return the formal parameter list of closure f.
 (define (closure-args x) (get (PROCEDURE? x) 'ids))
@@ -204,7 +214,9 @@
 ;; (procedures->vector) / (procedures->list) -- all named closures in the environment.
 (define (procedures->vector)
   (new 'System.Collections.ArrayList (get (get (get 'Lisp.Program 'CurrentInitEnv) 'table) 'Keys)))
+;; (procedures->list) -- return the global environment's binding names as a list.
 (define (procedures->list) (vector->list (procedures->vector)))
+;; (*displayProcedures*) -- display named Scheme closures and their definitions.
 (define *displayProcedures* 
   (lambda ()
     (let ((x (procedures->vector)))

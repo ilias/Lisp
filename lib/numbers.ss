@@ -13,10 +13,15 @@
 ;; --- Comparison operators (variadic, chain-comparable) ---
 ;; (< 1 2 3) ==> #t  ;  (<= 1 1 2) ==> #t
 (define (< . lst)       (COMPARE-ALL (lambda (a b) (LESSTHAN a b))       ,@lst))
+;; (<= n ...) -- #t if each consecutive pair is in nondecreasing order.
 (define (<= . lst)      (COMPARE-ALL (lambda (a b) (or (< a b) (= a b))) ,@lst))
+;; (= n ...) -- #t if each consecutive pair compares equal.
 (define (= . lst)       (COMPARE-ALL (lambda (a b) (try (eqv? (todouble a) (todouble b)) (eqv? a b))) ,@lst))
+;; (<> n ...) -- #t if each consecutive pair compares unequal.
 (define (<> . lst)      (COMPARE-ALL (lambda (a b) (not (= a b)))        ,@lst))
+;; (>= n ...) -- #t if each consecutive pair is in nonincreasing order.
 (define (>= . lst)      (COMPARE-ALL (lambda (a b) (not (< a b)))        ,@lst))
+;; (> n ...) -- #t if each consecutive pair is in strictly descending order.
 (define (>  . lst)      (COMPARE-ALL (lambda (a b) (not (<= a b)))       ,@lst))
 
 ;; --- Numeric predicates and type tests ---
@@ -26,7 +31,9 @@
 
 ;; Trigonometric functions (input in radians).
 (define (acos a)        (call-static 'System.Math 'Acos (todouble a)))
+;; (asin a) -- inverse sine of a, returned in radians as a double.
 (define (asin a)        (call-static 'System.Math 'Asin (todouble a)))
+;; (atan a) -- inverse tangent of a, returned in radians as a double.
 (define (atan a)        (call-static 'System.Math 'Atan (todouble a)))
 
 ;; Bitwise integer operations.
@@ -35,7 +42,9 @@
 ;; (bit-xor a b) -- bitwise XOR.
 ;; Example: (bit-and 12 10) ==> 8  (1100 AND 1010 = 1000)
 (define (bit-and a b)   (CALLNATIVE 'BitAndObj a b))
+;; (bit-or a b) -- bitwise OR of two integers.
 (define (bit-or a b)    (CALLNATIVE 'BitOrObj a b))
+;; (bit-xor a b) -- bitwise exclusive OR of two integers.
 (define (bit-xor a b)   (CALLNATIVE 'BitXorObj a b))
 
 ;; (ceiling x) -- smallest integer >= x; exact integers are returned unchanged.
@@ -56,11 +65,13 @@
                           (or (eqv? t (get-type "System.Int32"))
                               (eqv? t (get-type "System.Numerics.BigInteger"))
                               (eqv? t (get-type "Lisp.Rational")))))
+;; (exp a) -- e raised to a, returned as a double.
 (define (exp a)         (call-static 'System.Math 'Exp (todouble a)))
 
 ;; (expt a b) -- a raised to the power b.  Also aliased as (** a b).
 ;; Example: (expt 2 10) ==> 1024
 (define (expt a b)      (CALLNATIVE 'PowObj a b))
+;; (** a b) -- raise a to the power b; equivalent to expt.
 (define (** a b)        (expt a b))
 
 ;; (! n) -- factorial of n.
@@ -88,6 +99,7 @@
 ;; (gcd a...) -- greatest common divisor of all arguments.
 ;; Example: (gcd 12 8 6) ==> 2
 (define (%gcd2 a b)     (if (= b 0) (abs a) (%gcd2 b (remainder a b))))
+;; (gcd n ...) -- greatest common divisor of the arguments; returns 0 with no arguments.
 (define (gcd . args)    (if (null? args) 0 (foldl %gcd2 (abs (car args)) (cdr args))))
 
 ;; (lcm a...) -- least common multiple of all arguments.
@@ -107,8 +119,10 @@
   (and (number? n)
        (or (exact? n)
            (try (= (todouble n) (todouble (tointeger n))) #f))))
+;; (int? n) -- alias for integer?.
 (define (int? n)        (integer? n))
 
+;; (log a) -- natural logarithm of a, returned as a double.
 (define (log a)         (call-static 'System.Math 'Log (todouble a)))
 ;; (log10 a) -- base-10 logarithm of a.
 (define (log10 a)       (call-static 'System.Math 'Log10 (todouble a)))
@@ -150,6 +164,7 @@
                               (eqv? t (get-type "System.Numerics.BigInteger"))
                               (eqv? t (get-type "Lisp.Rational"))
                               (eqv? t (get-type "System.Numerics.Complex")))))
+;; (odd? x) -- #t if integer x is not divisible by two.
 (define (odd? x)        (if (even? x) #f #t))
 
 ;; PI -- the mathematical constant π (3.14159...).
@@ -175,6 +190,7 @@
 ;; Example: (remainder 13 4) ==> 1  ;  (remainder -13 4) ==> -1
 (define (remainder x y) (CALLNATIVE 'ModObj x y))
 (define (round a)       (if (exact? a) a (call-static 'System.Math 'Round (todouble a))))
+;; (sin a) -- sine of a in radians, returned as a double.
 (define (sin a)         (call-static 'System.Math 'Sin (todouble a)))
 ;; (sort lst [less?]) -- return a sorted copy of lst.
 ;; The optional less? predicate defaults to <=.
@@ -207,6 +223,7 @@
       '()
       (insert (car l) (sort-by f (cdr l)))))
 
+;; (sqrt a) -- square root of a as a double, using System.Math.Sqrt.
 (define (sqrt a)        (call-static 'System.Math 'Sqrt (todouble a)))
 ;; PHI -- the golden ratio φ = (1 + √5) / 2 ≈ 1.61803...
 (define PHI             (/ (+ 1 (sqrt 5)) 2))
@@ -224,6 +241,7 @@
 (define phi             PHI)
 (define PSI             (/ 1 PHI))
 (define psi             PSI)
+;; (tan a) -- tangent of a in radians, returned as a double.
 (define (tan a)         (call-static 'System.Math 'Tan (todouble a)))
 ;; (todouble a) -- coerce a to a System.Double (inexact real).
 (define (todouble a)      (call-static 'System.Convert 'ToDouble a))
@@ -459,10 +477,12 @@
             (and (negative? r) (negative? y)))
         q
         (- q 1))))
+;; (floor-remainder x y) -- remainder corresponding to floor-quotient.
 (define (floor-remainder x y) (- x (* y (floor-quotient x y))))
 ;; floor-quotient / floor-remainder: division rounding toward negative infinity.
 ;; truncate-quotient / truncate-remainder: aliases for quotient/remainder (toward zero).
 (define (truncate-quotient x y)  (quotient  x y))
+;; (truncate-remainder x y) -- remainder corresponding to division truncated toward zero.
 (define (truncate-remainder x y) (remainder x y))
 ;; (bit-not x) -- bitwise complement: ~x  (equals -(x+1) for signed integers).
 ;; Example: (bit-not 0) ==> -1

@@ -12,8 +12,8 @@
 ;;   (unify '(f (g x) y) '(f y x))      ==>  "cycle"   (x occurs in y)
 ;;   (unify '(f (g x) y) '(f y (g x)))  ==>  (f (g x) (g x))
 ;;   (unify '(f (g x) y) '(f y z))      ==>  (f (g x) (g x))
-(define unify #f)
-(let ()
+(define (unify u v)
+ (let ()
   ;; occurs? returns true if and only if u occurs in v
   (define occurs?
     (lambda (u v)
@@ -74,13 +74,11 @@
   ;; substitution is the identity procedure, the initial success
   ;; continuation returns the unified term, and the initial failure
   ;; continuation returns the error message.
-  (set! unify
-    (lambda (u v)
-      (uni u
+  (uni u
            v
            (lambda (x) x)
            (lambda (s) (s u))
-           (lambda (msg) msg))))) 
+           (lambda (msg) msg))))
 
 ;(unify 'x 'y)						==>  y
 ;(unify '(f x y) '(g x y))			==>  "clash"
@@ -110,6 +108,7 @@
 (macro set-of ()
   ((_ e m...) (set-of-help e '() m...)))
   
+;; Internal helper for set-of; expands range, binding, and predicate clauses.
 (macro set-of-help (in is)
   ((_ e base)               (set-cons e base))
   ((_ e base (x in s) m...) (let ?loop ((?set s))
@@ -120,6 +119,7 @@
   ((_ e base (x is y) m...) (let ((x y)) (set-of-help e base m...)))
   ((_ e base p m...)        (if p (set-of-help e base m...) base)))
 
+;; (set-cons x y) -- prepend x to list y unless an equal element is already present.
 (define set-cons (lambda (x y) (if (member x y) y (cons x y))))
       
 ; (set-of x (x in '(a b c)))     ==> (a b c)
@@ -136,11 +136,14 @@
 ;; Range
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; (range start end) -- return integers from start through end, inclusive, or () if start > end.
 (define (range start end)
   (do ((i end (- i 1))
        (acc '() (cons i acc)))
       ((< i start) acc)))
 
+;; (range-step start end step) -- return the inclusive progression in step's direction.
+;; Returns () when the step points away from end; a zero step is an error.
 (define (range-step start end step)
   (if (= step 0)
       (error "range-step: step must not be zero")
