@@ -6,7 +6,7 @@ Lisp Lab is a browser-based Scheme editor and REPL. This guide explains the inte
 
 Enter an expression such as \`(+ 1 2 3)\` in the editor and press **Enter** or **Run expression**. Results and printed output appear in the console. To continue a multi-line form, press **Enter** while the input is incomplete; use **Shift+Enter** to insert a line break.
 
-The welcome panel links to examples and help. Dismiss it when you are ready; **Settings → Getting started** shows it again.
+When the primary editor is empty, choose a quick example to load it without running it. The example shows its expected result. **Examples & tutorial** opens more samples and a guided lesson. The welcome panel links to examples and help. Dismiss it when you are ready; **Settings → Getting started** shows it again.
 
 Definitions persist between evaluations. For example, run the definition first, then call it:
 
@@ -15,14 +15,14 @@ Definitions persist between evaluations. For example, run the definition first, 
 (square 5)
 \`\`\`
 
-The primary and secondary editors, editor tabs, and other browser tabs share the same session in this browser. **Clear output** only clears the console. **Reset session** discards the session's definitions and starts a fresh interpreter.
+The primary and secondary editors and editor tabs share the same session. Browser tabs using the same session share its definitions. The console's **Clear output** only clears the console; **Reset session** discards the session's definitions and starts a fresh interpreter, leaving console output intact. A notice appears if a previous session is no longer available and a fresh one is created.
 
 ## Editors and buffers
 
-- Use **Run expression** to evaluate the editor contents, or highlight code and use **Run selection** to evaluate only that selection.
+- Use **Run expression** to evaluate the entire primary editor, even when text is selected, or use **Run selection** to evaluate only highlighted code. The run hint beneath the buttons describes the current choices. Ctrl/⌘+Enter runs the selection if present, or the active editor otherwise.
 - **Split editor** opens a second editor; **Run second expression or selection** evaluates its contents or selection.
 - Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
-- **More tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view.
+- **Editor tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view. **File** groups file actions, while **Analysis & debug** contains comparison, profiling, and session stats.
 - **Find / replace** searches or replaces text in the active editor.
 - **Open in editor** opens a browser-selected file as a buffer. **Load file** evaluates a browser-selected Scheme file. These actions read the file selected in the browser; they do not let you enter an arbitrary path on the server.
 - **Save editor** downloads the last-focused buffer. A dot on a tab indicates changes since it was opened or downloaded.
@@ -38,13 +38,13 @@ Use **Symbol info** or F1 to show documentation for the symbol at the caret, inc
 
 The **Problems** panel combines reader errors, best-effort semantic warnings, and the latest located evaluation error in both editors. Warnings can flag possibly unbound names, known procedure argument counts, and some malformed forms. They use session bindings and open buffers, but cannot account for every macro, unopened file, or runtime change; they do not execute code. **Next problem** moves to the next listed issue.
 
-Evaluation errors can include suggested next steps, such as checking an unbound name or argument count. Suggestions are hints, not guaranteed fixes.
+Evaluation errors from an unchanged editor appear beside the code with the reported message, a suggested next step, and a link to the relevant reference section. When the error can be mapped to the editor, its line and column are shown and **Go to error** selects the location. The guidance disappears if that editor changes or another tab is selected; the console retains the error. Suggestions are hints, not guaranteed fixes, and are not available if the guidance request fails.
 
 ## Console and results
 
 Use the console search field to filter output. **Max lines** limits the displayed text across retained entries, favoring newer output; increase the limit to reveal more. Copy and export use the displayed text, including a truncation notice when present. You can copy or rerun an individual evaluation; rerunning asks for confirmation because it can repeat side effects.
 
-Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
+The console header shows whether an evaluation is ready, running, paused, or stopped, or whether the workspace is busy with another operation. Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
 
 Depending on the result, the console can display lists as trees or tables, export list data as JSON, or export rectangular string tables as CSV. JSON export rejects values it cannot represent without loss, such as symbols and non-terminating rationals.
 
@@ -70,7 +70,7 @@ Paused evaluations are cancelled after five minutes. Cancellation is cooperative
 
 On wide screens, the editor and console sit side by side; narrower screens stack them automatically. Drag the divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
 
-The compact **Explore** menu in the top bar opens examples and the tutorial, help and docs, the library browser, and commands. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
+The top bar offers **Examples & tutorial**; **Explore** opens help and docs, the library browser, and commands. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
 

@@ -8,6 +8,25 @@ const keywords = new Set([
 const isDelimiter = character => character === undefined || /[\s()[\]";'`,]/.test(character);
 const isLetter = character => character !== undefined && /[a-z]/i.test(character);
 
+export function evaluationErrorRange(source, expression, editorOffset, text) {
+  if (!source || source.sourceName !== "<web>" || editorOffset === null
+    || text.slice(editorOffset, editorOffset + expression.length) !== expression) return null;
+  function offsetAt(line, column) {
+    let start = 0;
+    for (let current = 1; current < line && start < expression.length; current++) {
+      const newline = expression.indexOf("\n", start);
+      if (newline < 0) return expression.length;
+      start = newline + 1;
+    }
+    const newline = expression.indexOf("\n", start);
+    return Math.min(start + Math.max(0, column - 1), newline < 0 ? expression.length : newline);
+  }
+  const start = editorOffset + offsetAt(source.startLine, source.startColumn);
+  const end = editorOffset + offsetAt(source.endLine, source.endColumn);
+  const lines = text.slice(0, start).split(/\r\n|\r|\n/);
+  return { start, end: Math.max(start + 1, end), line: lines.length, column: lines.at(-1).length + 1 };
+}
+
 export function analyzeScheme(text) {
   const tokens = [];
   const brackets = new Map();

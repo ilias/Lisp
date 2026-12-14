@@ -1,4 +1,4 @@
-import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "./editor.mjs?v=4";
+import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, readerDiagnostics } from "./editor.mjs?v=6";
     import { renderMarkdown } from "./docs.mjs";
     import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=4";
     import { postJson as post, createSessionEnsurer } from "./session-api.mjs?v=3";
@@ -100,8 +100,9 @@ import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "
     window.addEventListener("resize", () => {
       if (window.matchMedia("(min-width: 761px)").matches) closeMobileMenu();
     });
-    const toolsPanel = document.getElementById("tools-panel");
-    const toggleTools = document.getElementById("toggle-tools");
+    const quickExamples = document.getElementById("quick-examples");
+    const runHint = document.getElementById("run-hint");
+    const executionState = document.getElementById("execution-state");
     const workspaceLayout = document.getElementById("workspace-layout");
     const editorWidth = document.getElementById("editor-width");
     const panelDivider = document.getElementById("panel-divider");
@@ -115,9 +116,17 @@ import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "
     const parenStatus = document.getElementById("paren-status");
     const cursorPosition = document.getElementById("cursor-position");
     const errorLocationStatus = document.getElementById("error-location-status");
+    const inlineError = document.getElementById("inline-error");
+    const inlineErrorTitle = document.getElementById("inline-error-title");
+    const inlineErrorLocation = document.getElementById("inline-error-location");
+    const inlineErrorMessage = document.getElementById("inline-error-message");
+    const inlineErrorHint = document.getElementById("inline-error-hint");
+    const inlineErrorJump = document.getElementById("inline-error-jump");
+    let inlineErrorContext = null;
     const runSelection = document.getElementById("run-selection");
     const status = document.getElementById("status");
     const sessionLabel = document.getElementById("session-label");
+    const sessionNotice = document.getElementById("session-notice");
     const submit = form.querySelector("button[type=submit]");
     const stopEvaluation = document.getElementById("stop-evaluation");
     const reset = document.getElementById("reset");
@@ -193,7 +202,7 @@ Use **Examples & tutorial** for runnable samples and a short, checked lesson. Us
 ## Everyday controls
 
 - **Run selection** evaluates only highlighted code; without a selection, **Run expression** evaluates the editor contents.
-- **More tools → Suggest** opens matching names with available signatures, documentation, and examples. Choose a suggestion with Up/Down, accept with Enter or Tab, dismiss with Escape, or press Alt+D for details.
+- **Editor tools → Suggest** opens matching names with available signatures, documentation, and examples. Choose a suggestion with Up/Down, accept with Enter or Tab, dismiss with Escape, or press Alt+D for details.
 - **Symbol info** or F1 shows documentation for the symbol at the caret; **Go to definition** or F12 navigates across open buffers. For macros, **Expand form** shows an expansion without evaluating it. These tools do not inspect unopened files.
 - **Problems** lists reader errors, best-effort semantic warnings, and the latest located evaluation error. These checks do not run the code or guarantee that it will evaluate successfully.
 - **Clear output** clears the console, not your definitions. **Reset session** starts fresh and removes the current definitions.
@@ -214,7 +223,7 @@ Change command shortcuts in **Settings → Keyboard shortcuts**. Browser or oper
 
 ## Keep your work organized
 
-Editor tabs and the optional second editor hold separate buffers, but share the same interpreter session. **More tools** includes file actions, formatting, history search, undo/redo, identifier rename, and performance tools. **Find / replace** is next to it. The divider, **Focus**, and **Stack panels** controls adjust the workspace.
+Editor tabs and the optional second editor hold separate buffers, but share the same interpreter session. **File**, **Editor tools**, and **Analysis & debug** group file actions, editing, and performance tools. **Find / replace** is beside the Run controls. The divider, **Focus**, and **Stack panels** controls adjust the workspace.
 
 ## Run code you trust
 
@@ -652,12 +661,29 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
 
     function updateSessionLabel() {
-      sessionLabel.textContent = sessionId ? `Session ${sessionId.slice(0, 8)}` : "New session";
+      sessionLabel.textContent = sessionId ? `Session ${sessionId.slice(0, 8)} (checked on use)` : "Session starts when needed";
+    }
+
+    function showSessionNotice(message) {
+      sessionNotice.textContent = message;
+      sessionNotice.hidden = false;
+    }
+
+    function announceSessionUnavailable() {
+      const message = "Previous session is no longer available; its definitions were lost. A fresh session was created.";
+      showSessionNotice(message);
+      setStatus("Previous session unavailable; a fresh session is ready");
+      showToast(message, { type: "info", duration: 6000 });
     }
 
     function setStatus(message, state = "ready") {
       status.textContent = message;
       status.dataset.state = state;
+    }
+
+    function setExecutionState(state) {
+      executionState.dataset.state = state;
+      executionState.textContent = { ready: "Ready", busy: "Busy", running: "Running", paused: "Paused", stopped: "Stopped" }[state];
     }
 
     function captureBuffer() {
@@ -1010,12 +1036,6 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
       if (open && window.matchMedia("(max-width: 900px)").matches) sidebar.scrollIntoView({ block: "start" });
     });
-    toggleTools.addEventListener("click", () => {
-      const open = toolsPanel.hidden;
-      toolsPanel.hidden = !open;
-      toggleTools.setAttribute("aria-expanded", String(open));
-    });
-
     function updateDebuggerControls() {
       for (const button of debuggerPanel.querySelectorAll("button")) {
         button.disabled = busy || !pause;
@@ -1041,8 +1061,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
     });
 
-    function setBusy(value, message = "Ready") {
+    function setBusy(value, message = "Ready", evaluating = false) {
       busy = value;
+      const state = value && evaluating ? "running" : pause ? "paused" : value ? "busy" : "ready";
+      setExecutionState(state);
       syncBufferControls();
       submit.disabled = value;
       runSecondary.disabled = value;
@@ -1217,21 +1239,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editorErrorMessage = "";
       secondaryError = null;
       errorLocationStatus.textContent = "";
+      inlineErrorContext = null;
+      inlineError.hidden = true;
       recordEditor(code);
       updateEditor();
-    }
-
-    function offsetAtLineColumn(text, line, column) {
-      let currentLine = 1;
-      let start = 0;
-      while (currentLine < line && start < text.length) {
-        const newline = text.indexOf("\n", start);
-        if (newline < 0) return text.length;
-        start = newline + 1;
-        currentLine++;
-      }
-      const lineEnd = text.indexOf("\n", start);
-      return Math.min(start + Math.max(0, column - 1), lineEnd < 0 ? text.length : lineEnd);
     }
 
     function showErrorLocation(source, expression, editorOffset, editor = code, message = "") {
@@ -1239,15 +1250,15 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const location = `line ${source.startLine}, column ${source.startColumn}`;
       const sourceName = source.sourceName ? `${source.sourceName}: ` : "";
       errorLocationStatus.textContent = `Error at ${sourceName}${location}`;
-      if (editorOffset === null || source.sourceName !== "<web>"
-        || editor.value.slice(editorOffset, editorOffset + expression.length) !== expression) return;
-      const start = editorOffset + offsetAtLineColumn(expression, source.startLine, source.startColumn);
-      const end = editorOffset + offsetAtLineColumn(expression, source.endLine, source.endColumn);
+      const range = evaluationErrorRange(source, expression, editorOffset, editor.value);
+      if (!range) return;
+      const { start, end } = range;
+      errorLocationStatus.textContent = `Error at line ${range.line}, column ${range.column}`;
       if (editor === code) {
-        editorErrorRange = { start, end: Math.max(start + 1, end) };
+        editorErrorRange = { start, end };
         editorErrorMessage = message;
       } else {
-        secondaryError = { start, end: Math.max(start + 1, end), message };
+        secondaryError = { start, end, message };
       }
       updateEditor();
       if (editor === secondaryCode && splitEditor.hidden) toggleSplit.click();
@@ -1255,6 +1266,34 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editor.setSelectionRange(start, start);
       editor.focus();
     }
+
+    function showInlineError(message, source, expression, offset, editor, snapshot) {
+      if (snapshot === null || editor.value !== snapshot) return null;
+      const range = evaluationErrorRange(source, expression, offset, snapshot);
+      const context = { message, source, expression, offset, editor, snapshot, bufferId: currentBuffer.id };
+      inlineErrorContext = context;
+      inlineErrorTitle.textContent = `Evaluation error in ${editor === code ? "editor" : "second editor"}`;
+      inlineErrorLocation.textContent = range ? `Line ${range.line}, column ${range.column}` : "Location unavailable in this editor";
+      inlineErrorMessage.textContent = message;
+      inlineErrorHint.textContent = "Finding suggestions…";
+      inlineErrorJump.hidden = !range;
+      inlineError.hidden = false;
+      return context;
+    }
+
+    inlineErrorJump.addEventListener("click", () => {
+      const context = inlineErrorContext;
+      if (context && context.bufferId === currentBuffer.id && context.editor.value === context.snapshot)
+        showErrorLocation(context.source, context.expression, context.offset, context.editor, context.message);
+    });
+    document.getElementById("inline-error-docs").addEventListener("click", () => {
+      const message = inlineErrorContext?.message ?? "";
+      const anchor = /arity|argument|type/i.test(message) ? "standard-library-reference"
+        : /unexpected end|eof/i.test(message) ? "literals--data-types" : "language-reference";
+      docsSelect.value = "reference";
+      docsDialog.showModal();
+      void showDocsAtAnchor(anchor);
+    });
 
     function languageVersion(uri, text) {
       let state = languageVersions.get(uri);
@@ -1286,6 +1325,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
 
     function updateEditor() {
       const text = code.value;
+      if (inlineErrorContext && (inlineErrorContext.bufferId !== currentBuffer.id
+        || inlineErrorContext.editor.value !== inlineErrorContext.snapshot)) {
+        inlineErrorContext = null;
+        inlineError.hidden = true;
+        errorLocationStatus.textContent = "";
+      }
       if (text !== analyzedText) {
         editorAnalysis = analyzeScheme(text);
         analyzedText = text;
@@ -1427,6 +1472,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       parenStatus.dataset.unmatched = String(bracket?.match === null);
       updateCursorPosition();
       runSelection.disabled = busy || !text.slice(code.selectionStart, code.selectionEnd).trim();
+      quickExamples.hidden = Boolean(text.trim());
+      runHint.textContent = text.slice(code.selectionStart, code.selectionEnd).trim()
+        ? "Run expression evaluates the entire editor; Run selection evaluates only the highlighted code."
+        : "Run expression evaluates the entire editor. Select code to enable Run selection.";
       syncEditorScroll();
     }
 
@@ -1933,9 +1982,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const operation = { id: newIdentifier(), sessionId: null, started: false, stopRequested: false };
       setActiveOperation(operation);
       try {
-        const session = await post("/api/session", { sessionId });
+        const previousSessionId = sessionId;
+        const session = await post("/api/session", { sessionId: previousSessionId });
         operation.sessionId = session.sessionId;
         saveSession(session.sessionId);
+        if (previousSessionId && previousSessionId !== session.sessionId) announceSessionUnavailable();
         if (operation.stopRequested) return { sessionId: session.sessionId, error: "evaluation interrupted by user" };
         operation.started = true;
         return await post("/api/eval", { ...payload, sessionId: operation.sessionId, operationId: operation.id });
@@ -1989,6 +2040,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       append("output", "Debug", `Paused in ${details.procedure}${details.source ? ` at ${details.source}` : ""}\n${details.expression}\nUse Continue, Step into, Step over, Step out, Stop, Locals, or Backtrace.`);
       debuggerPanel.hidden = false;
       debuggerLocation.textContent = `in ${details.procedure}${details.source ? ` at ${details.source}` : ""}: ${details.expression}`;
+      setExecutionState("paused");
       setStatus("Debugger paused");
       pauseExpires = Date.now() + details.timeoutMs;
       debuggerDetails.textContent = "Choose Locals or Backtrace to inspect this pause.";
@@ -2016,6 +2068,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       clearTimeout(pauseTimer);
       clearTimeout(debuggerCountdownTimer);
       pause = null;
+      setExecutionState(busy ? "running" : "ready");
       debuggerPanel.hidden = true;
       debuggerLocation.textContent = "";
       debuggerCountdown.textContent = "";
@@ -2065,7 +2118,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           if (!state.operationId) throw new Error("Running evaluation has no operation ID");
           if (activeOperation?.id !== state.operationId || !activeOperation.recovered)
             setActiveOperation({ id: state.operationId, sessionId: id, started: true, stopRequested: false, recovered: true });
-          if (!busy) setBusy(true, "Evaluation running in another request");
+          if (!busy) setBusy(true, "Evaluation running in another request", true);
           setTimeout(() => recoverSession(id, true), 1000);
         } else {
           if (activeOperation?.recovered) {
@@ -2079,6 +2132,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
             const stopped = state.result.error === "evaluation interrupted by user";
             append(stopped ? "output" : "error", stopped ? "Status" : "Error", stopped ? "Evaluation stopped." : state.result.error);
             if (!stopped) showErrorLocation(state.result.errorSource, "", null);
+            if (stopped) setExecutionState("stopped");
             setStatus(stopped ? "Evaluation stopped" : "Evaluation failed", stopped ? "" : "error");
           } else {
             if (state.result.result !== null) append("result", "Result", state.result.result);
@@ -2127,7 +2181,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       historyIndex = history.length;
       draft = code.value;
       updateHistoryControls();
-      setBusy(true, "Evaluating…");
+      setBusy(true, "Evaluating…", true);
       const requestStart = performance.now();
       let failed = false;
       let stopped = false;
@@ -2164,10 +2218,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           if (command === ":quit" || command === ":exit") {
             data = await post("/api/reset", { sessionId });
             append("output", "Session", "Session ended and reset.");
+            showSessionNotice("Session reset; previous definitions were cleared. Console output remains.");
           }
         } else if (command === ":quit" || command === ":exit") {
           data = await post("/api/reset", { sessionId });
           append("output", "Session", "Session ended and reset.");
+          showSessionNotice("Session reset; previous definitions were cleared. Console output remains.");
         } else {
           data = await evaluateCancelable({ code: fileContent ?? expr, isFile: fileContent !== null, fileName: fileContent !== null ? expr.slice(6) : null });
         }
@@ -2180,10 +2236,17 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         } else if (data.error) {
           const entry = append("error", "Error", data.error);
           showErrorLocation(data.errorSource, expr, sourceEditor.value === sourceSnapshot ? editorOffset : null, sourceEditor, data.error);
+          const errorContext = showInlineError(data.error, data.errorSource, expr, editorOffset, sourceEditor, sourceSnapshot);
+          let errorHint = "Finding suggestions…";
           
           if (sessionId && data.error) {
             try {
               const suggestResponse = await post("/api/errors/suggest", { sessionId, errorMessage: data.error });
+              const suggestion = suggestResponse?.suggestions?.[0];
+              errorHint = suggestion
+                ? `Suggestion: ${suggestion.suggestion} ${suggestion.explanation}`.trim()
+                : "No suggestion is available for this error.";
+              if (inlineErrorContext === errorContext && errorContext) inlineErrorHint.textContent = errorHint;
               if (suggestResponse?.suggestions && suggestResponse.suggestions.length > 0) {
                 const suggestionsDiv = document.createElement("div");
                 suggestionsDiv.className = "error-suggestions";
@@ -2200,6 +2263,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
                 entry.append(suggestionsDiv);
               }
             } catch (error) {
+              errorHint = `Error guidance unavailable: ${error.message}`;
+              if (inlineErrorContext === errorContext && errorContext) inlineErrorHint.textContent = errorHint;
               const notice = document.createElement("div");
               notice.className = "error-suggestions";
               notice.textContent = `Error guidance unavailable: ${error.message}`;
@@ -2230,6 +2295,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
               }
               activateBuffer(buffer);
               showErrorLocation(data.errorSource, expr, editorOffset, sourceEditor, data.error);
+              if (showInlineError(data.error, data.errorSource, expr, editorOffset, sourceEditor, sourceSnapshot))
+                inlineErrorHint.textContent = errorHint;
             });
             entry.append(jump);
           }
@@ -2256,7 +2323,10 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           void inspectPause("watch", debuggerWatchNames.value);
         if (failed) setStatus("Evaluation failed", "error");
         else if (pause) setStatus("Debugger paused");
-        else if (stopped) setStatus("Evaluation stopped");
+        else if (stopped) {
+          setExecutionState("stopped");
+          setStatus("Evaluation stopped");
+        }
       }
       return outcome;
     }
@@ -2489,7 +2559,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         title: "Compare expressions",
         confirmLabel: "Run comparison",
       })) return;
-      setBusy(true, "Comparing expressions…");
+      setBusy(true, "Comparing expressions…", true);
       const metrics = [];
       try {
         for (const [index, expression] of expressions.entries()) {
@@ -2542,10 +2612,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     const ensureLanguageSession = createSessionEnsurer({
       getSessionId: () => sessionId,
       saveSession,
-      onExpired: () => {
-        setStatus("Previous session expired; a fresh session is ready");
-        showToast("Previous session expired; a fresh session was created", { type: "info" });
-      },
+      onExpired: announceSessionUnavailable,
     });
 
     function applyLanguageDiagnostics(uri, version, text, diagnostics) {
@@ -3317,7 +3384,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
 
     reset.addEventListener("click", async () => {
-      if (busy || !await showConfirm("Reset the session? All definitions will be lost.", {
+      if (busy || !await showConfirm("Reset the session? All definitions will be lost. Console output will remain.", {
         title: "Reset session",
         confirmLabel: "Reset session",
         destructive: true,
@@ -3328,6 +3395,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         clearPause();
         saveSession(data.sessionId);
         append("output", "Session", "Session reset. Definitions have been cleared.");
+        showSessionNotice("Session reset; previous definitions were cleared. Console output remains.");
         showToast("Session reset");
       } catch (error) {
         append("error", "Error", `Reset failed: ${error.message}`);
@@ -3347,6 +3415,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       log.replaceChildren();
       renderConsoleLimit();
       syncConsoleControls();
+      showSessionNotice("Output cleared; session definitions are unchanged.");
     });
 
     copy.addEventListener("click", async () => {
@@ -3366,6 +3435,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
 
     previous.addEventListener("click", () => moveHistory(-1));
     next.addEventListener("click", () => moveHistory(1));
+    quickExamples.querySelectorAll("[data-example-target]").forEach(button => {
+      button.addEventListener("click", () => document.getElementById(button.dataset.exampleTarget).click());
+    });
     document.querySelectorAll(".example").forEach((example) => {
       example.addEventListener("click", async () => {
         if (code.value.trim() && code.value !== example.dataset.code
@@ -3696,8 +3768,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
             const fresh = await post("/api/session", { sessionId: null });
             localStorage.removeItem("lisp-session-id");
             saveSession(fresh.sessionId);
-            append("output", "Session", "The previous server session expired. A fresh session is ready.");
-            showToast("Previous session expired; a fresh session was created", { type: "info" });
+            append("output", "Session", "The previous server session is no longer available. A fresh session is ready.");
+            announceSessionUnavailable();
             return;
           }
           await recoverSession(id, true);

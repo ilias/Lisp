@@ -7,7 +7,7 @@
 <title>Lisp Lab | Interactive Scheme</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./vendor/editor.css">
-<link rel="stylesheet" href="./app.css?v=4">
+<link rel="stylesheet" href="./app.css?v=6">
 </head>
 <body>
   <a class="skip-link" href="#code">Skip to editor</a>
@@ -17,6 +17,7 @@
       <div class="brand"><div class="mark" aria-hidden="true">λ</div><div class="brand-copy"><h1>Lisp Lab</h1><span>SCHEME PLAYGROUND</span></div></div>
       <div class="header-actions">
         <span id="status" role="status">Ready</span>
+        <button class="button" id="toggle-sidebar" type="button" aria-expanded="false" aria-controls="learning-sidebar">Examples &amp; tutorial</button>
         <div class="workspace-actions">
           <label class="width-control" for="editor-width">Editor width <input id="editor-width" type="range" min="30" max="70" value="50" step="5" aria-label="Editor width percentage" aria-controls="form"></label>
           <button class="button" id="workspace-layout" type="button" aria-pressed="false" title="Switch between side-by-side and stacked panels">Stack panels</button>
@@ -24,7 +25,6 @@
         <div class="mobile-menu">
           <button class="button mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu-panel">Explore</button>
           <div class="mobile-menu-panel" id="mobile-menu-panel" role="group" aria-label="Explore Lisp Lab">
-            <button class="button" id="toggle-sidebar" type="button" aria-expanded="false" aria-controls="learning-sidebar">Examples &amp; tutorial</button>
             <button class="button" id="open-docs" type="button">Help &amp; docs</button>
             <button class="button" id="open-library" type="button">Library browser</button>
             <button class="button" id="command-open" type="button">Commands</button>
@@ -47,7 +47,6 @@
             <button class="button" id="shortcuts-open" type="button">Keyboard shortcuts</button>
             <button class="button" id="show-welcome" type="button">Getting started</button>
             <button class="button" id="clear-drafts" type="button">Clear saved drafts</button>
-            <button class="button" id="reset" type="button">Reset session</button>
           </div>
         </details>
       </div>
@@ -101,7 +100,7 @@
         </div>
       </section>
       <form class="panel" id="form">
-        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="previous" type="button" disabled>Previous</button><button class="button" id="next" type="button" disabled>Next</button><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
+        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
         <div class="editor-wrap">
           <div class="buffer-bar">
             <div id="buffer-tabs" role="tablist" aria-label="Editor tabs"></div>
@@ -127,16 +126,30 @@
             </div>
           </div>
           </div>
+          <section class="inline-error" id="inline-error" aria-labelledby="inline-error-title" hidden>
+            <div class="inline-error-heading"><strong id="inline-error-title">Evaluation error</strong><span id="inline-error-location"></span></div>
+            <p id="inline-error-message"></p>
+            <p id="inline-error-hint" role="status"></p>
+            <div class="actions"><button class="button" id="inline-error-jump" type="button">Go to error</button><button class="button" id="inline-error-docs" type="button">Read relevant documentation</button></div>
+          </section>
+          <section class="quick-examples" id="quick-examples" aria-labelledby="quick-examples-title">
+            <h4 id="quick-examples-title">Start with an example</h4>
+            <p>Choose an example to load it into the editor; nothing runs until you choose Run.</p>
+            <div class="quick-example-list">
+              <button class="quick-example" type="button" data-example-target="example-arithmetic"><strong>Add numbers</strong><code>(+ 1 2 3)</code><span>Expected: 6</span></button>
+              <button class="quick-example" type="button" data-example-target="example-map"><strong>Square a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span>Expected: (1 4 9 16)</span></button>
+            </div>
+          </section>
           <div class="editor-footer">
             <div class="actions">
-              <button class="button primary" type="submit">Run expression <span aria-hidden="true">→</span></button>
+              <button class="button primary" type="submit" aria-describedby="run-hint">Run expression <span aria-hidden="true">→</span></button>
               <button class="button" id="stop-evaluation" type="button" disabled hidden>Stop</button>
-              <button class="button" id="run-selection" type="button" disabled>Run selection</button>
+              <button class="button" id="run-selection" type="button" aria-describedby="run-hint" disabled>Run selection</button>
               <button class="button" id="toggle-find" type="button" aria-expanded="false" aria-controls="find-tools">Find / replace</button>
-              <button class="button" id="toggle-tools" type="button" aria-expanded="false" aria-controls="tools-panel">More tools</button>
             </div>
             <div class="editor-indicators"><span id="paren-status" aria-live="polite"></span><span id="error-location-status" aria-live="polite"></span><span id="cursor-position" aria-live="off">Line 1, column 1</span></div>
           </div>
+          <p class="run-hint" id="run-hint">Run expression evaluates the entire editor. Select code to enable Run selection.</p>
           <div class="find-tools" id="find-tools" hidden>
             <input id="find-text" type="text" placeholder="Find" aria-label="Find text">
             <input id="replace-text" type="text" placeholder="Replace with" aria-label="Replace with">
@@ -146,8 +159,14 @@
             <span id="find-status" role="status"></span>
           </div>
             <details id="problems"><summary>Problems</summary><p>Reader checks and the latest located evaluation error in both editors.</p><button class="button" id="next-problem" type="button">Next problem</button><div id="problems-list"></div></details>
-          <div class="tools-panel" id="tools-panel" hidden>
-            <div class="editor-tools">
+          <div class="tool-groups">
+            <details class="tool-group">
+              <summary>File</summary>
+              <div class="tool-group-content actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="import-data-button" type="button">Import JSON/CSV</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button></div>
+            </details>
+            <details class="tool-group">
+              <summary>Editor tools</summary>
+              <div class="tool-group-content editor-tools">
               <label for="snippet">Insert template</label>
               <select id="snippet">
                 <option value="">Choose…</option>
@@ -175,12 +194,18 @@
               <button class="button" id="format-structure" type="button">Format code</button>
               <button class="button" id="format-code" type="button">Indent code</button>
               <button class="button" id="history-search-open" type="button">Search history</button>
+              <button class="button" id="previous" type="button" disabled>Previous expression</button>
+              <button class="button" id="next" type="button" disabled>Next expression</button>
               <button class="button" id="rename-code" type="button">Rename identifier</button>
               <button class="button" id="undo-code" type="button">Undo</button>
               <button class="button" id="redo-code" type="button">Redo</button>
               <button class="button" id="modal-editor-open" type="button">Vim / Emacs editor</button>
-            </div>
-            <div class="actions"><button class="button" id="open-file-button" type="button">Open in editor</button><button class="button" id="load-file-button" type="button">Load file</button><button class="button" id="import-data-button" type="button">Import JSON/CSV</button><button class="button" id="save-editor" type="button">Save editor</button><button class="button" id="export-console" type="button" disabled>Export console</button><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button></div>
+              </div>
+            </details>
+            <details class="tool-group">
+              <summary>Analysis &amp; debug</summary>
+              <div class="tool-group-content actions"><button class="button" id="compare-code" type="button">Compare editors</button><button class="button" id="profile-code" type="button">Profile expression</button><button class="button" id="show-stats" type="button">Session stats</button><span>Debugger controls appear when an evaluation pauses.</span></div>
+            </details>
           </div>
           <p class="visually-hidden" id="editor-hint">Enter to run; Shift + Enter for a new line; brackets and quotes auto-pair; the default run shortcut is Ctrl or Command + Enter; Alt + Up or Down for history.</p>
           <input id="load-file" type="file" accept=".ss,.scm,.scheme,text/plain" hidden>
@@ -190,7 +215,7 @@
       <div class="panel-divider" id="panel-divider" role="separator" aria-label="Resize editor and console" aria-orientation="vertical" aria-controls="form" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"></div>
       <section class="panel" id="console-panel" aria-labelledby="console-title" tabindex="-1">
         <div class="panel-header console-header">
-          <div class="panel-title"><h3 id="console-title">Console</h3><span>Session output</span></div>
+          <div class="panel-title"><h3 id="console-title">Console</h3><span id="execution-state" data-state="ready" role="status">Ready</span></div>
           <div class="panel-actions">
             <input class="console-filter" id="console-search" type="search" placeholder="Filter output" aria-label="Filter console output">
             <details class="console-actions">
@@ -199,12 +224,16 @@
                 <label class="console-limit" for="output-lines">Max lines <input id="output-lines" type="number" min="1" max="9007199254740991" step="1" value="1000"></label>
                 <button class="button" id="console-pinned" type="button" aria-pressed="false">Pinned only</button>
                 <button class="button" id="copy" type="button" disabled>Copy output</button>
-                <button class="button" id="clear" type="button" disabled>Clear output</button>
               </div>
             </details>
             <button class="button focus-toggle" id="focus-console" type="button" aria-pressed="false" aria-label="Focus console" title="Focus console">Focus</button>
           </div>
         </div>
+        <section class="session-bar" aria-label="Session controls">
+          <div class="session-copy"><strong>Session</strong> <span id="session-label">Session starts when needed</span><p>Definitions persist between runs until the session is reset or becomes unavailable.</p><p id="session-notice" role="status" hidden></p></div>
+          <div class="session-actions"><button class="button" id="clear" type="button" disabled aria-describedby="session-action-hint">Clear output</button><button class="button" id="reset" type="button" aria-describedby="session-action-hint">Reset session</button></div>
+          <p id="session-action-hint">Clear removes console output only. Reset removes definitions and starts a fresh session.</p>
+        </section>
         <p id="console-truncated" hidden>Console output truncated. Increase Max lines to see more retained output.</p>
         <p id="console-announcement" class="visually-hidden" role="status"></p>
         <div id="log" role="log" aria-label="Evaluation output" aria-live="off"></div>
@@ -213,8 +242,8 @@
     </section>
     <aside id="learning-sidebar" aria-label="Getting started" hidden>
       <section class="side-card"><p class="kicker">Explore</p><h2>Try an example</h2><p>Choose a sample to load it, run it directly, or copy its code.</p><div class="examples">
-        <button class="example" type="button" data-code="(+ 1 2 3)" data-output="6"><span class="example-category">Basics</span><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
-        <button class="example" data-category="lists" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><span class="example-category">Lists</span><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
+        <button class="example" id="example-arithmetic" type="button" data-code="(+ 1 2 3)" data-output="6"><span class="example-category">Basics</span><strong>Simple arithmetic</strong><code>(+ 1 2 3)</code><span class="example-expected">Expected: 6</span></button>
+        <button class="example" id="example-map" data-category="lists" type="button" data-code="(map (lambda (x) (* x x)) '(1 2 3 4))" data-output="(1 4 9 16)"><span class="example-category">Lists</span><strong>Transform a list</strong><code>(map (lambda (x) (* x x)) '(1 2 3 4))</code><span class="example-expected">Expected: (1 4 9 16)</span></button>
         <button class="example" type="button" data-code="(define greeting &quot;hello, lisp&quot;) greeting" data-output="&quot;hello, lisp&quot;"><span class="example-category">Basics</span><strong>Define a value</strong><code>(define greeting "hello, lisp") greeting</code><span class="example-expected">Expected: "hello, lisp"</span></button>
         <button class="example" data-category="functions" type="button" data-code="(define (factorial n) (if (= n 0) 1 (* n (factorial (- n 1))))) (factorial 6)" data-output="720"><span class="example-category">Functions</span><strong>Write a recursive function</strong><code>factorial(6) → 720</code><span class="example-expected">Expected: 720</span></button>
         <button class="example" data-category="lists" type="button" data-code="(filter even? '(1 2 3 4 5 6))" data-output="(2 4 6)"><span class="example-category">Lists</span><strong>Filter a list</strong><code>(filter even? '(1 2 3 4 5 6))</code><span class="example-expected">Expected: (2 4 6)</span></button>
@@ -247,7 +276,7 @@
           <p>Enter: run or continue an incomplete expression. Shift+Enter: new line. Ctrl/⌘+Enter: run selection or expression by default. Ctrl/⌘+G: next problem by default. Ctrl/⌘+/: toggle line comments. Alt+↑/↓: expression history in the primary editor. Use Settings to customize command shortcuts.</p>
         </details>
       </section>
-      <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions expire after inactivity and are shared by tabs in this browser.</p><span class="session-id" id="session-label">New session</span></section>
+      <section class="side-card"><p class="kicker">Workspace state</p><h2>Your session</h2><p>Definitions persist between evaluations. Reset starts a fresh session; clearing output leaves definitions intact. Sessions can expire after inactivity, and tabs using the same session share its definitions.</p></section>
     </aside>
   </main>
   <select id="completion" aria-label="Suggestions" size="6" hidden></select>
@@ -401,6 +430,6 @@
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>
   </dialog>
-    <script type="module" src="./app.mjs?v=4"></script>
+    <script type="module" src="./app.mjs?v=6"></script>
 </body>
 </html>

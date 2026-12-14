@@ -1,7 +1,19 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { analyzeScheme, bracketAtCaret, invocationAt, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
+import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, readerDiagnostics } from "../Lisp.Web/wwwroot/editor.mjs";
 import { completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "../Lisp.Web/wwwroot/workspace.mjs";
+
+test("maps evaluation errors in selections to the actual editor location", () => {
+  const source = { sourceName: "<web>", startLine: 1, startColumn: 4, endLine: 1, endColumn: 7 };
+  assert.deepEqual(evaluationErrorRange(source, "(+ bad 1)", 9, "first\r\n  (+ bad 1)"),
+    { start: 12, end: 15, line: 2, column: 6 });
+  const multiline = { sourceName: "<web>", startLine: 2, startColumn: 2, endLine: 2, endColumn: 5 };
+  assert.deepEqual(evaluationErrorRange(multiline, "(foo\n bad)", 7, "  abc  (foo\n bad)"),
+    { start: 13, end: 16, line: 2, column: 2 });
+  assert.equal(evaluationErrorRange(source, "(+ bad 1)", 9, "first\r\n  (+ changed 1)"), null);
+  assert.equal(evaluationErrorRange({ ...source, sourceName: "file.ss" }, "(+ bad 1)", 9, "first\r\n  (+ bad 1)"), null);
+  assert.equal(evaluationErrorRange(source, "(+ bad 1)", null, "(+ bad 1)"), null);
+});
 
 test("symbol examples match the symbol at or just before the caret", () => {
   const text = "(set-of x)";
