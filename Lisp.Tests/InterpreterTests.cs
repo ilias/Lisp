@@ -445,6 +445,49 @@ public sealed class InterpreterTests
         Assert.Equal(49_995_000, result);
     }
 
+    [Theory]
+    [InlineData("{ 1 + 2 * 3 }", 7)]
+    [InlineData("{1 + (2 * 3)}", 7)]
+    [InlineData("{(1 + 2) * 3}", 9)]
+    [InlineData("{20 - 8 - 3}", 9)]
+    [InlineData("{24 / 3 / 2}", 4)]
+    [InlineData("(+ 1 {2 * 3})", 7)]
+    [InlineData("{1 + {2 * 3}}", 7)]
+    [InlineData("{-2 * (abs -3) + (+ 1 2)}", -3)]
+    [InlineData("{((lambda (n) (* n n)) 3) + 1}", 10)]
+    [InlineData("{1 + ; comment\n 2}", 3)]
+    public void EvaluatesInfixExpressions(string expression, int expected)
+    {
+        Assert.Equal(expected, CreateHost().Eval(expression));
+    }
+
+    [Fact]
+    public void InfixExpressionsPreserveSchemeOperandsAndEvaluationOrder()
+    {
+        var host = CreateHost();
+        host.Eval("(define x-y 5) (define count 0) (define (next) (set! count (+ count 1)) count)");
+
+        Assert.Equal("11/2", Util.Dump(host.Eval("{x-y + 1/2}")));
+        Assert.Equal(12, host.Eval("{(begin (next)) * 10 + (begin (next))}"));
+        Assert.Equal(2, host.Eval("count"));
+        Assert.Equal("(+ 1 (* 2 3))", Util.Dump(host.Eval("'{1 + 2 * 3}")));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{1 +}")]
+    [InlineData("{1 + 2")]
+    [InlineData("{1 + (2 * 3}")]
+    [InlineData("{1 + 2 3}")]
+    [InlineData("{1+2}")]
+    [InlineData("{1 +2}")]
+    [InlineData("{1+ 2}")]
+    [InlineData("}")]
+    public void RejectsMalformedInfixExpressions(string expression)
+    {
+        Assert.Throws<LispException>(() => Util.Parse(expression, out _));
+    }
+
     [Fact]
     public void ParsesDigitSeparatorsInNumericLiterals()
     {

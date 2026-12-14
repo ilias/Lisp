@@ -5,7 +5,7 @@ const keywords = new Set([
   "import", "do", "when", "unless",
 ]);
 
-const isDelimiter = character => character === undefined || /[\s()[\]";'`,]/.test(character);
+const isDelimiter = character => character === undefined || /[\s()[\]{}";'`,]/.test(character);
 const isLetter = character => character !== undefined && /[a-z]/i.test(character);
 
 export function evaluationErrorRange(source, expression, editorOffset, text) {
@@ -68,19 +68,20 @@ export function analyzeScheme(text) {
         index++;
       }
       add(start, index, "literal");
-    } else if ("()[]".includes(character)) {
+    } else if ("()[]{}".includes(character)) {
       index++;
       brackets.set(start, null);
-      if (character === "(" || character === "[") {
+      if ("([{".includes(character)) {
         stack.push({ character, position: start });
       } else if (stack.length) {
         const opening = stack.pop();
-        if ((opening.character === "(" && character === ")") || (opening.character === "[" && character === "]")) {
+        if ((opening.character === "(" && character === ")") || (opening.character === "[" && character === "]")
+          || (opening.character === "{" && character === "}")) {
           brackets.set(opening.position, start);
           brackets.set(start, opening.position);
         }
       }
-      add(start, index, `bracket-${(character === "(" || character === "[" ? stack.length - 1 : stack.length) % 4}`);
+      add(start, index, `bracket-${("([{".includes(character) ? stack.length - 1 : stack.length) % 4}`);
     } else if (isDelimiter(character)) {
       index++;
       add(start, index);
@@ -110,7 +111,7 @@ export function invocationAt(text, position) {
   const index = tokens.findIndex(token => token.start <= position && position < token.end);
   let wordIndex = index;
   if (wordIndex < 0 || !text.slice(tokens[wordIndex].start, tokens[wordIndex].end).trim()
-      || "()[]".includes(text.slice(tokens[wordIndex].start, tokens[wordIndex].end))) {
+      || "()[]{}".includes(text.slice(tokens[wordIndex].start, tokens[wordIndex].end))) {
     wordIndex = tokens.findIndex(token => token.end === position && token.start < token.end);
   }
   if (wordIndex < 0) return null;
@@ -135,7 +136,7 @@ export function readerDiagnostics(text) {
     if (issues.length < limit) issues.push({ start, end: Math.max(start + 1, end), message });
     else truncated = true;
   };
-  const isStop = character => character === undefined || /[\s()[\]#,'"]/.test(character);
+  const isStop = character => character === undefined || /[\s()[\]{}#,'"]/.test(character);
   let index = 0;
   while (index < text.length) {
     const start = index;
@@ -159,11 +160,12 @@ export function readerDiagnostics(text) {
         if (!/^\[\s*-?\d(?:_?\d)*\s*\.\.\s*-?\d(?:_?\d)*\s*\]$/.test(text.slice(start, index)))
           add(start, index, "Invalid integer range literal");
       }
-    } else if (char === "(") {
-      stack.push(start);
-    } else if (char === ")") {
-      if (stack.length) stack.pop();
-      else add(start, index, "Unexpected closing parenthesis");
+    } else if (char === "(" || char === "{") {
+      stack.push({ start, char });
+    } else if (char === ")" || char === "}") {
+      const expected = char === ")" ? "(" : "{";
+      if (stack.at(-1)?.char === expected) stack.pop();
+      else add(start, index, char === ")" ? "Unexpected closing parenthesis" : "Unexpected closing brace");
     } else if (char === "]") {
       add(start, index, "Unexpected closing bracket");
     } else if (char === "#") {
@@ -180,7 +182,7 @@ export function readerDiagnostics(text) {
             add(start, index, `Unknown character name: ${name}`);
         } else index++;
       } else if (dispatch === "(") {
-        stack.push(index - 1);
+        stack.push({ start: index - 1, char: "(" });
       } else if (/[tf]/i.test(dispatch)) {
         if (!isStop(text[index])) {
           while (!isStop(text[index])) index++;
@@ -215,13 +217,14 @@ export function readerDiagnostics(text) {
           while (next < text.length && !/[\r\n]/.test(text[next])) next++;
         } else break;
       }
-      if (next >= text.length || text[next] === ")" || text[next] === "]")
+      if (next >= text.length || text[next] === ")" || text[next] === "]" || text[next] === "}")
         add(start, index, "Reader prefix requires an expression");
     } else {
       while (!isStop(text[index])) index++;
     }
   }
-  for (const start of stack) add(start, start + 1, "Unclosed parenthesis");
+  for (const opening of stack)
+    add(opening.start, opening.start + 1, opening.char === "(" ? "Unclosed parenthesis" : "Unclosed brace");
   issues.sort((left, right) => left.start - right.start);
   return { issues, truncated };
 }

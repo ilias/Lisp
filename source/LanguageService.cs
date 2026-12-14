@@ -318,7 +318,9 @@ public sealed class LanguageService(InterpreterHost host)
                 delimiters.Push((')', index));
             else if (current == '[')
                 delimiters.Push((']', index));
-            else if (current is ')' or ']')
+            else if (current == '{')
+                delimiters.Push(('}', index));
+            else if (current is ')' or ']' or '}')
             {
                 if (delimiters.Count > 0 && delimiters.Peek().Expected == current)
                     delimiters.Pop();
@@ -399,7 +401,7 @@ public sealed class LanguageService(InterpreterHost host)
     }
 
     private static bool IsTokenDelimiter(char value) =>
-        char.IsWhiteSpace(value) || value is '(' or ')' or '[' or ']' or '"' or '\'' or '`' or ',' or ';' or '#';
+        char.IsWhiteSpace(value) || value is '(' or ')' or '[' or ']' or '{' or '}' or '"' or '\'' or '`' or ',' or ';' or '#';
 
     private static int FindIdentifier(string text, string name, int start)
     {

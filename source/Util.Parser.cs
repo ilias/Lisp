@@ -104,7 +104,7 @@ public static partial class Util
 
 
     private static bool IsSymbolStopChar(char c) =>
-        c is '(' or ')' or '[' or ']' or '\n' or '\r' or '\t' or ' ' or '#' or ',' or '\'' or '"';
+        c is '(' or ')' or '[' or ']' or '{' or '}' or '\n' or '\r' or '\t' or ' ' or '#' or ',' or '\'' or '"';
 
     private static void SkipWhitespace(string str, ref int pos)
     {
@@ -358,6 +358,94 @@ public static partial class Util
         var quotedList = Pair.Cons(Symbol.Create("quote"), new Pair(head ?? Pair.Empty));
         RegisterPairSource(quotedList, start, pos);
         return quotedList;
+    }
+
+    private static void SkipInfixTrivia(string str, ref int pos)
+    {
+        while (true)
+        {
+            SkipWhitespace(str, ref pos);
+            if (pos >= str.Length || str[pos] != ';') return;
+            while (pos < str.Length && str[pos] is not '\n' and not '\r') pos++;
+        }
+    }
+
+    private static int InfixPrecedence(string str, int pos)
+    {
+        if (pos >= str.Length || pos == 0 ||
+            !(char.IsWhiteSpace(str[pos - 1]) || str[pos - 1] is ')' or '}') ||
+            (pos + 1 < str.Length && !char.IsWhiteSpace(str[pos + 1]) && str[pos + 1] is not '(' and not '{'))
+            return 0;
+        return str[pos] switch
+        {
+            '+' or '-' => 1,
+            '*' or '/' => 2,
+            _ => 0
+        };
+    }
+
+    private static object ParseInfixOperand(string str, ref int pos)
+    {
+        SkipInfixTrivia(str, ref pos);
+        if (pos >= str.Length || str[pos] is ')' or '}' or ']')
+            throw new LispException("infix expression: expected an operand");
+
+        if (str[pos] == '(')
+        {
+            int start = pos++;
+            SkipInfixTrivia(str, ref pos);
+            if (pos >= str.Length || str[pos] == ')')
+                throw new LispException("infix expression: expected an operand");
+
+            // A callable expression followed by another operand is a prefix call, not a group.
+            int probe = pos;
+            object? first = ParseAt(str, ref probe);
+            SkipInfixTrivia(str, ref probe);
+            if (first is Symbol or Pair && probe < str.Length && str[probe] != ')' &&
+                InfixPrecedence(str, probe) == 0)
+            {
+                pos = start;
+                return ParseListLiteral(str, ref pos);
+            }
+
+            object grouped = ParseInfixExpression(str, ref pos, 1);
+            SkipInfixTrivia(str, ref pos);
+            if (pos >= str.Length || str[pos] != ')')
+                throw new LispException("infix expression: expected ')'");
+            pos++;
+            return grouped;
+        }
+
+        object? operand = ParseAt(str, ref pos);
+        return operand ?? throw new LispException("infix expression: expected an operand");
+    }
+
+    private static object ParseInfixExpression(string str, ref int pos, int minPrecedence)
+    {
+        int start = pos;
+        object left = ParseInfixOperand(str, ref pos);
+        while (true)
+        {
+            SkipInfixTrivia(str, ref pos);
+            int precedence = InfixPrecedence(str, pos);
+            if (precedence < minPrecedence) return left;
+            string op = str[pos++].ToString();
+            object right = ParseInfixExpression(str, ref pos, precedence + 1);
+            var call = new Pair(Symbol.Create(op), new Pair(left, new Pair(right)));
+            RegisterPairSource(call, start, pos);
+            left = call;
+        }
+    }
+
+    private static object ParseInfixLiteral(string str, ref int pos)
+    {
+        pos++;
+        object result = ParseInfixExpression(str, ref pos, 1);
+        SkipInfixTrivia(str, ref pos);
+        if (pos >= str.Length || str[pos] != '}')
+            throw new LispException("infix expression: expected an operator or '}'");
+        pos++;
+        return result;
     }
 
     private static object ParseLambdaShorthand(string str, ref int pos)
@@ -630,6 +718,9 @@ public static partial class Util
             case '[':
                 return ParseRangeListLiteral(str, ref pos);
 
+            case '{':
+                return ParseInfixLiteral(str, ref pos);
+
             case ')':
                 pos++;
                 return null;
@@ -637,6 +728,10 @@ public static partial class Util
             case ']':
                 pos++;
                 throw new LispException("unexpected ']' in input");
+
+            case '}':
+                pos++;
+                throw new LispException("unexpected '}' in input");
 
             case '\\':
                 return ParseLambdaShorthand(str, ref pos);

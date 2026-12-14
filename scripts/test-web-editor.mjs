@@ -81,6 +81,18 @@ test("identifies unmatched and mismatched delimiters without treating them as pa
   for (const match of analysis.brackets.values()) assert.equal(match, null);
 });
 
+test("supports infix braces in editor tooling", () => {
+  const text = "{value + (2 * 3)}";
+  assert.deepEqual(bracketAtCaret(analyzeScheme(text), 0), { position: 0, match: text.length - 1 });
+  assert.deepEqual(readerDiagnostics(text).issues, []);
+  assert.equal(readerDiagnostics("{1 + 2").issues[0].message, "Unclosed brace");
+  assert.equal(readerDiagnostics("}").issues[0].message, "Unexpected closing brace");
+  assert.equal(symbolAt(text, 3), "value");
+  assert.equal(formatScheme("(+ 1 {2 * 3})"), "(+ 1 {2 * 3})");
+  assert.equal(newlineIndent("{1 +", 4), "  ");
+  assert.equal(formatIndentation("{1 +\n2}"), "{1 +\n  2}");
+});
+
 test("reports reader problems without evaluating code or expanding ranges", () => {
   assert.deepEqual(readerDiagnostics('(list #\\) "[x]" [1..999999999999999999999]) ; )').issues, []);
   const issues = readerDiagnostics('(list "unfinished').issues;

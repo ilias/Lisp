@@ -3,7 +3,7 @@ namespace Lisp;
 // This deliberately analyzes only syntax whose evaluation rules are known.
 internal static class LanguageDiagnostics
 {
-    private sealed record Node(string? Atom, int Start, int End, List<Node>? Items = null);
+    private sealed record Node(string? Atom, int Start, int End, List<Node>? Items = null, bool Infix = false);
     private sealed record Binding(int? Min = null, int? Max = null);
 
     public static IReadOnlyList<LspDiagnostic> Analyze(
@@ -134,6 +134,12 @@ internal static class LanguageDiagnostics
 
         public void Visit(Node node, Dictionary<string, Binding> scope)
         {
+            if (node.Infix)
+            {
+                foreach (var child in node.Items ?? [])
+                    Visit(child, scope);
+                return;
+            }
             if (node.Atom is { } atom)
             {
                 if (!scope.ContainsKey(atom) && !macros.Contains(atom))
@@ -352,6 +358,18 @@ internal static class LanguageDiagnostics
                 while (_pos < text.Length && text[_pos++] != ']') { }
                 return new Node(null, start, _pos);
             }
+            if (ch == '{')
+            {
+                var items = new List<Node>();
+                while (true)
+                {
+                    SkipTrivia();
+                    if (_pos >= text.Length) break;
+                    if (text[_pos] == '}') { _pos++; break; }
+                    items.Add(InfixGroup(Read()));
+                }
+                return new Node(null, start, _pos, items, Infix: true);
+            }
             if (ch == '\\')
             {
                 while (_pos < text.Length && text[_pos] != '.') _pos++;
@@ -370,9 +388,9 @@ internal static class LanguageDiagnostics
                 else while (_pos < text.Length && char.IsLetter(text[_pos])) _pos++;
                 return new Node(null, start, _pos);
             }
-            if (ch is ')' or ']') return new Node(null, start, _pos);
+            if (ch is ')' or ']' or '}') return new Node(null, start, _pos);
             while (_pos < text.Length && !char.IsWhiteSpace(text[_pos]) &&
-                   text[_pos] is not '(' and not ')' and not '[' and not ']' and not '"' and not '\'' and not '`' and not ',' and not ';')
+                   text[_pos] is not '(' and not ')' and not '[' and not ']' and not '{' and not '}' and not '"' and not '\'' and not '`' and not ',' and not ';')
                 _pos++;
             string token = text[start.._pos];
             bool literal = ch == '#' || char.IsDigit(ch) ||
@@ -380,6 +398,14 @@ internal static class LanguageDiagnostics
                 token is "+inf.0" or "-inf.0" or "+nan.0" or "-nan.0" ||
                 ch is '+' or '-' && token.EndsWith('i') && Util.Parse(token, out _) is not Symbol;
             return new Node(literal ? null : token, start, _pos);
+        }
+
+        private static Node InfixGroup(Node node)
+        {
+            if (node.Items is not { Count: > 0 } items || node.Infix ||
+                (items.Count > 1 && items[1].Atom is not ("+" or "-" or "*" or "/")))
+                return node;
+            return node with { Items = items.Select(InfixGroup).ToList(), Infix = true };
         }
     }
 }

@@ -1,6 +1,6 @@
-import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, readerDiagnostics } from "./editor.mjs?v=6";
+import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, readerDiagnostics } from "./editor.mjs?v=7";
     import { renderMarkdown } from "./docs.mjs";
-    import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=4";
+    import { completions, completionMatches, symbolAt, symbolExample, exampleInsertion, newlineIndent, shortcutFromEvent, validShortcut, shortcutMatches, shortcutsConflict, formatShortcut, toggleComments, parseListResult, isTable, parseCanvasResult, importDataAsScheme, exportSchemeResultAsJson, exportSchemeTableAsCsv, parseAnsi, formatIndentation, formatScheme, renameIdentifiers, createEditorHistory, limitConsoleLines } from "./workspace.mjs?v=5";
     import { postJson as post, createSessionEnsurer } from "./session-api.mjs?v=3";
     import { showConfirm, showPrompt, showToast } from "./ui.mjs";
     import { createConnectionMonitor } from "./connection.mjs";
@@ -2711,7 +2711,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const request = { sessionId, uri, line: position.line, character: position.character };
       const symbol = symbolAt(text, offset);
       let symbolEnd = offset;
-      while (symbolEnd < text.length && !/[\s()[\]"'`,;#]/.test(text[symbolEnd])) symbolEnd++;
+      while (symbolEnd < text.length && !/[\s()[\]{}"'`,;#]/.test(text[symbolEnd])) symbolEnd++;
       const completionPosition = languagePositionAt(text, symbolEnd);
       const [hoverResponse, definitionResponse, completionResponse] = await Promise.all([
         post("/api/language/hover", request),
@@ -3488,28 +3488,28 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         event.preventDefault();
         moveHistory(event.key === "ArrowUp" ? -1 : 1);
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
-        && (event.key === "(" || event.key === "[" || event.key === '"')) {
+        && (event.key === "(" || event.key === "[" || event.key === "{" || event.key === '"')) {
         const start = code.selectionStart;
         const end = code.selectionEnd;
         const inCommentOrString = editorAnalysis.tokens.some(token =>
           (token.type === "comment" || token.type === "string") && start >= token.start && start < token.end);
         if (!inCommentOrString) {
           event.preventDefault();
-          const closer = event.key === "(" ? ")" : event.key === "[" ? "]" : '"';
+          const closer = event.key === "(" ? ")" : event.key === "[" ? "]" : event.key === "{" ? "}" : '"';
           const selection = code.value.slice(start, end);
           code.setRangeText(`${event.key}${selection}${closer}`, start, end, "end");
           code.setSelectionRange(start + 1, start + 1 + selection.length);
           clearErrorLocation();
         }
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
-        && (event.key === ")" || event.key === "]" || event.key === '"')
+        && (event.key === ")" || event.key === "]" || event.key === "}" || event.key === '"')
         && code.selectionStart === code.selectionEnd && code.value[code.selectionStart] === event.key) {
         event.preventDefault();
         code.setSelectionRange(code.selectionStart + 1, code.selectionStart + 1);
       } else if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey
         && code.selectionStart === code.selectionEnd) {
         const caret = code.selectionStart;
-        const pairs = { "(": ")", "[": "]", '"': '"' };
+        const pairs = { "(": ")", "[": "]", "{": "}", '"': '"' };
         if (pairs[code.value[caret - 1]] === code.value[caret]) {
           event.preventDefault();
           code.setRangeText("", caret - 1, caret + 1, "start");
@@ -3525,7 +3525,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
           const insideIncompleteExpression = editorAnalysis.tokens.some(token => {
             const character = code.value[token.start];
             const match = editorAnalysis.brackets.get(token.start);
-            return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
+            return token.start < caret && "([{".includes(character) && (match === null || match >= caret);
           });
           if (insideIncompleteExpression) insertIndentedNewline();
           else form.requestSubmit();

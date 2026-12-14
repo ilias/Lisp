@@ -670,6 +670,29 @@ digits.
 
 Named characters: `#\space`, `#\newline`, `#\tab`.
 
+### Infix Arithmetic
+
+Braces provide an optional infix notation for `+`, `-`, `*`, and `/`. Multiplication
+and division have higher precedence than addition and subtraction; operators at
+the same precedence associate left to right. Binary operators must be separated
+from operands by whitespace or grouping delimiters, preserving Scheme identifiers
+such as `x-y` and rational literals such as `1/2`.
+
+```scheme
+{1 + 2 * 3}                  ; => 7
+{(1 + 2) * 3}                ; => 9
+(let ((x-y 5)) {x-y + 1/2}) ; => 11/2
+{(abs -3) * 2}               ; => 6
+(+ 1 {2 * 3})                ; => 7
+```
+
+Parentheses group infix expressions; prefix calls with arguments such as `(abs -3)`
+can also be operands. A single parenthesized expression such as `(x)` is grouping,
+not a zero-argument call; use `(begin (f))` to call a zero-argument procedure inside
+braces. Negative number literals and prefix calls such as `(- x)` are supported.
+Braces are reader syntax and expand into ordinary prefix calls, including when quoted;
+they are therefore reserved delimiters rather than parts of symbol names.
+
 ---
 
 ### Core Special Forms

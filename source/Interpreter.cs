@@ -181,8 +181,8 @@ public static class Interpreter
                 continue;
             }
 
-            if (ch == '(') depth++;
-            else if (ch == ')') depth--;
+            if (ch is '(' or '{') depth++;
+            else if (ch is ')' or '}') depth--;
         }
 
         return depth;

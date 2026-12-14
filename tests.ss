@@ -129,6 +129,44 @@
 (check "inexact->exact"      3       (inexact->exact 3.0))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Infix arithmetic
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(section! "Infix arithmetic")
+
+(check "infix addition"           3     {1 + 2})
+(check "infix subtraction"        5     {9 - 4})
+(check "infix multiplication"     12    {3 * 4})
+(check "infix division"           4     {20 / 5})
+(check "infix precedence"         7     {1 + 2 * 3})
+(check "infix division precedence" 8    {2 + 18 / 3})
+(check "infix parentheses"        9     {(1 + 2) * 3})
+(check "infix nested parentheses" 21    {(1 + (2 * 3)) * 3})
+(check "infix left subtraction"   9     {20 - 8 - 3})
+(check "infix left division"      4     {24 / 3 / 2})
+(check "infix negative number"    -5    {-2 - 3})
+(check "infix decimal"            3.5   {1.5 + 2.0})
+(check "infix rational operand"   11/2  {5 + 1/2})
+(check "infix exact division"     1/2   {1 / 2})
+(check "infix lexical variable"   13    (let ((x-y 5)) {x-y + 4 * 2}))
+(check "infix prefix call"        8     {(abs -3) + (+ 2 3)})
+(check "infix lambda call"        10    {((lambda (n) (* n n)) 3) + 1})
+(check "infix within prefix"     14     (* 2 {1 + 2 * 3}))
+(check "infix nested braces"      7     {1 + {2 * 3}})
+(check "infix quoted expansion"   '(+ 1 (* 2 3)) '{1 + 2 * 3})
+(check "infix comment"            3     {1 + ; comment inside expression
+                                         2})
+(check "infix operands evaluated once in order" '(12 2)
+  (let ((count 0))
+    (define (next) (set! count (+ count 1)) count)
+    (let ((result {(begin (next)) * 10 + (begin (next))}))
+      (list result count))))
+(check "infix missing operand"    'caught (try (eval "{1 +}") 'caught))
+(check "infix missing brace"      'caught (try (eval "{1 + 2") 'caught))
+(check "infix missing operator"  'caught (try (eval "{1 2}") 'caught))
+(check "infix unspaced numbers"  'caught (try (eval "{1+2}") 'caught))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 2. Debugger helpers
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 

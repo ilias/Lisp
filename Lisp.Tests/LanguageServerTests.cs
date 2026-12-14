@@ -109,6 +109,27 @@ public sealed class LanguageServerTests
     }
 
     [Fact]
+    public void InfixDelimitersWorkWithDiagnosticsAndCompletion()
+    {
+        var service = new LanguageService(CreateHost());
+        const string uri = "file:///workspace/infix.ss";
+        service.Open(uri, 1, "(define value 3)\n{value + (2 * 3)}");
+        Assert.Empty(service.GetDiagnostics(uri));
+        Assert.NotNull(service.FindDefinition(uri, 1, 3));
+
+        service.Change(uri, 2, "{(missing + 2) * (abs -3)}");
+        Assert.Contains(service.GetDiagnostics(uri), d => d.Message.Contains("'missing'"));
+        Assert.DoesNotContain(service.GetDiagnostics(uri), d => d.Message.Contains("'abs'"));
+
+        service.Change(uri, 3, "(define value 3)\n{val}");
+        Assert.Contains(service.Complete(uri, 1, 4), item => item.Label == "value");
+        service.Change(uri, 4, "{1 + 2");
+        Assert.Contains(service.GetDiagnostics(uri), d => d.Message.Contains("expected '}'"));
+        service.Change(uri, 5, "}");
+        Assert.Contains(service.GetDiagnostics(uri), d => d.Message.Contains("Unmatched closing delimiter"));
+    }
+
+    [Fact]
     public void DiagnosticsWarnAboutUnboundNamesAndKnownProcedureArityAtIdentifierRanges()
     {
         var service = new LanguageService(CreateHost());

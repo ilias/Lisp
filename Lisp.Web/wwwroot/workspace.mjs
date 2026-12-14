@@ -28,7 +28,7 @@ const symbolExamples = {
 };
 
 export function symbolAt(text, offset) {
-  const delimiter = character => character === undefined || /[\s()[\]"'`,;#]/.test(character);
+  const delimiter = character => character === undefined || /[\s()[\]{}"'`,;#]/.test(character);
   let position = Math.max(0, Math.min(offset, text.length));
   if (delimiter(text[position])) {
     if (position === 0 || delimiter(text[position - 1])) return null;
@@ -191,7 +191,7 @@ export function newlineIndent(text, caret) {
   const opening = analysis.tokens.filter(token => {
     const character = text[token.start];
     const match = analysis.brackets.get(token.start);
-    return token.start < caret && (character === "(" || character === "[") && (match === null || match >= caret);
+    return token.start < caret && "([{".includes(character) && (match === null || match >= caret);
   }).at(-1);
   if (!opening) return currentIndent;
   const openingLineStart = Math.max(text.lastIndexOf("\n", opening.start - 1), text.lastIndexOf("\r", opening.start - 1)) + 1;
@@ -604,14 +604,14 @@ export function formatIndentation(text) {
     const insideLiteral = token && token.start < lineStart && token.end > lineStart
       && (token.type === "string" || token.type === "comment");
     const trimmed = line.trimStart();
-    const indent = Math.max(0, depth - (/^[)\]]/.test(trimmed) ? 1 : 0));
+    const indent = Math.max(0, depth - (/^[)\]}]/.test(trimmed) ? 1 : 0));
     if (indent > 256) throw new Error("Nesting is too deep to format.");
     const formatted = insideLiteral || !trimmed ? line : "  ".repeat(indent) + trimmed;
     while (tokenIndex < analysis.tokens.length && analysis.tokens[tokenIndex].start < lineEnd) {
       const current = analysis.tokens[tokenIndex];
       if (current.type.startsWith("bracket-")) {
         const char = text[current.start];
-        depth = Math.max(0, depth + (char === "(" || char === "[" ? 1 : -1));
+        depth = Math.max(0, depth + ("([{".includes(char) ? 1 : -1));
       }
       if (current.end > lineEnd) break;
       tokenIndex++;
@@ -626,7 +626,7 @@ export function formatScheme(text) {
   const tokens = [];
   const comments = [];
   let index = 0;
-  const stop = char => char === undefined || /[\s()[\]#,'"]/.test(char);
+  const stop = char => char === undefined || /[\s()[\]{}#,'"]/.test(char);
   while (index < text.length) {
     if (tokens.length + comments.length > 10000) throw new Error("The buffer has too many tokens to format.");
     const start = index;
@@ -674,10 +674,10 @@ export function formatScheme(text) {
     } else if (text.startsWith("#(", index)) {
       index += 2;
       type = "open";
-    } else if (char === "(") {
+    } else if (char === "(" || char === "{") {
       index++;
       type = "open";
-    } else if (char === ")" || char === "]") {
+    } else if (char === ")" || char === "]" || char === "}") {
       index++;
       type = "close";
     } else if (char === "'" || char === "`" || char === "," || /^#d/i.test(text.slice(index, index + 2))) {
@@ -707,7 +707,7 @@ export function formatScheme(text) {
     const children = [];
     while (current < tokens.length && tokens[current].type !== "close") children.push(parse(depth + 1));
     const close = tokens[current++];
-    if (!close || close.value !== ")") throw new Error("Unclosed or mismatched list.");
+    if (!close || close.value !== (token.value === "{" ? "}" : ")")) throw new Error("Unclosed or mismatched list.");
     return { ...token, children, end: close.end };
   }
   const nodes = [];
@@ -726,7 +726,7 @@ export function formatScheme(text) {
   function flat(node) {
     if (node.type === "prefix") return node.value + flat(node.child);
     if (node.type !== "open") return node.value;
-    return node.value + node.children.map(flat).join(" ") + ")";
+    return node.value + node.children.map(flat).join(" ") + (node.value === "{" ? "}" : ")");
   }
   function render(node, indent) {
     if (hasComment(node)) {
@@ -745,11 +745,11 @@ export function formatScheme(text) {
     const head = node.children[0]?.value?.toLowerCase();
     const breakForm = bodyForms.has(head) && node.children.length > 2;
     if (!breakForm && !/[\r\n]/.test(oneLine) && indent + oneLine.length <= 80) return oneLine;
-    if (!node.children.length) return node.value + ")";
+    if (!node.children.length) return node.value + (node.value === "{" ? "}" : ")");
     const firstLineCount = breakForm && !["cond", "begin"].includes(head) ? 2 : 1;
     const first = node.children.slice(0, firstLineCount).map(child => render(child, indent + node.value.length)).join(" ");
     const rest = node.children.slice(firstLineCount).map(child => `\n${" ".repeat(indent + 2)}${render(child, indent + 2)}`).join("");
-    return node.value + first + rest + ")";
+    return node.value + first + rest + (node.value === "{" ? "}" : ")");
   }
   let result = "";
   let position = 0;
@@ -764,7 +764,7 @@ export function renameIdentifiers(text, oldName, newName) {
   const isIdentifier = name => {
     const tokens = analyzeScheme(name).tokens;
     return tokens.length === 1 && tokens[0].start === 0 && tokens[0].end === name.length
-      && !tokens[0].type && !/[\s()[\]";'`,]/.test(name);
+      && !tokens[0].type && !/[\s()[\]{}";'`,]/.test(name);
   };
   if (!isIdentifier(oldName) || !isIdentifier(newName))
     throw new Error("Names must be nonempty Scheme identifiers without delimiters.");
