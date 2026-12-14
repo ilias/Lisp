@@ -776,6 +776,26 @@
 (check "hex separators"      4096    #x1_000)
 (check "string single"       #\x     (string-ref "x" 0))
 
+(section! "Reader validation")
+
+(check "reader unknown dispatch"   'caught (try (eval "#q") 'caught))
+(check "reader invalid boolean"    'caught (try (eval "#true") 'caught))
+(check "reader unknown character"  'caught (try (eval "#\\unknown") 'caught))
+(check "reader zero denominator"   'caught (try (eval "1/0") 'caught))
+(check "reader repeated separator" 'caught (try (eval "1__0") 'caught))
+(check "reader range missing end"  'caught (try (eval "[1..]") 'caught))
+(check "reader range noninteger"   'caught (try (eval "[1.5..3]") 'caught))
+(check "reader range missing dots" 'caught (try (eval "[1]") 'caught))
+(check "reader range bigint boundary" '(2147483647 2147483648)
+  [2147483647..2147483648])
+(check "reader complex separators" '(1000 2000)
+  (list (real-part 1_000+2_000i) (imag-part 1_000+2_000i)))
+(check "reader and writer escaped string" #t
+  (let ((value "line 1\n\"quoted\"\\tab\t"))
+    (let ((port (open-output-string)))
+      (write value port)
+      (equal? value (eval (get-output-string port))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 26. .NET interop
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1085,6 +1105,14 @@
 (check "cadddr"  4            (cadddr '(1 2 3 4)))
 (check "cddddr"  '(5)         (cddddr '(1 2 3 4 5)))
 
+(check "four-level pair accessors" '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)
+  (let ((tree '((((0 . 1) . (2 . 3)) . ((4 . 5) . (6 . 7)))
+                . (((8 . 9) . (10 . 11)) . ((12 . 13) . (14 . 15))))))
+    (list (caaaar tree) (cdaaar tree) (cadaar tree) (cddaar tree)
+          (caadar tree) (cdadar tree) (caddar tree) (cdddar tree)
+          (caaadr tree) (cdaadr tree) (cadadr tree) (cddadr tree)
+          (caaddr tree) (cdaddr tree) (cadddr tree) (cddddr tree))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 43. Math functions
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1106,6 +1134,8 @@
 (check "reciprocal 0"        "oops!" (reciprocal 0))
 (check "PI > 3"              #t      (> PI 3.14159))
 (check "E > 2"               #t      (> E 2.71828))
+(check "factorial approximation" #t (< (abs (- (!f 5) 118.01916795759)) 0.0001))
+(check "Binet Fibonacci"         55 (inexact->exact (fib-bin 10)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 44. String extras
@@ -4570,6 +4600,21 @@
 (check "load-package invalid id errors" #t
   (try (begin (load-package "NoSuch.Package.171@0.0.1") #f) #t))
 
+; These checks require no network; request/response behavior needs a local HTTP fixture.
+(section! "HTTP primitive validation")
+
+(check "HTTP primitives available" '(#t #t #t #t)
+  (list (procedure? http-get) (procedure? http-post)
+        (procedure? http-get-json) (procedure? http-post-json)))
+(check "http-get missing URL" 'caught (try (http-get) 'caught))
+(check "http-post missing body" 'caught (try (http-post "http://127.0.0.1") 'caught))
+(check "http-get-json missing URL" 'caught (try (http-get-json) 'caught))
+(check "http-post-json missing data" 'caught (try (http-post-json "http://127.0.0.1") 'caught))
+(check "http-get invalid URL" 'caught (try (http-get "://") 'caught))
+(check "http-post invalid URL" 'caught (try (http-post "://" "body" "text/plain") 'caught))
+(check "http-get-json invalid URL" 'caught (try (http-get-json "://") 'caught))
+(check "http-post-json invalid URL" 'caught (try (http-post-json "://" 1) 'caught))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Module System
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -4875,6 +4920,17 @@
     (trace-clear)
     (set 'Lisp.Expression 'Trace old-trace)
     #t))
+
+(check "print-string-quotes toggles and restores" '(#f #t)
+  (let ((old (get 'Lisp.ConsoleOutput 'QuoteStrings)))
+    (dynamic-wind
+      (lambda () #t)
+      (lambda ()
+        (print-string-quotes #f)
+        (let ((disabled (get 'Lisp.ConsoleOutput 'QuoteStrings)))
+          (print-string-quotes #t)
+          (list disabled (get 'Lisp.ConsoleOutput 'QuoteStrings))))
+      (lambda () (print-string-quotes old)))))
 
 (check "procedures->vector basic" #t
   (let ((v (procedures->vector)))
