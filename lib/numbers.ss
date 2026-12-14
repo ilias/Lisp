@@ -82,7 +82,6 @@
 ;; define fibonacci function using the  Binet's Formula
 (define (fib-bin n)    (round (/ (- (** phi n) (** psi n)) (sqrt 5))))
 
-
 ;; (floor a) -- largest integer <= a; exact integers are returned unchanged.
 (define (floor a)       (if (exact? a) a (call-static 'System.Math 'Floor (todouble a))))
 
