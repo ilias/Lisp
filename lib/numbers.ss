@@ -79,6 +79,9 @@
                               a
                               (loop b (+ a b) (- k 1))))
                         (loop 0 1 n))
+;; define fibonacci function using the  Binet's Formula
+(define (fib-bin n)    (round (/ (- (** phi n) (** psi n)) (sqrt 5))))
+
 
 ;; (floor a) -- largest integer <= a; exact integers are returned unchanged.
 (define (floor a)       (if (exact? a) a (call-static 'System.Math 'Floor (todouble a))))
@@ -220,6 +223,8 @@
 (define LN10            (log 10))
 (define ln10            LN10)
 (define phi             PHI)
+(define PSI             (/ 1 PHI))
+(define psi             PSI)
 (define (tan a)         (call-static 'System.Math 'Tan (todouble a)))
 ;; (todouble a) -- coerce a to a System.Double (inexact real).
 (define (todouble a)      (call-static 'System.Convert 'ToDouble a))
