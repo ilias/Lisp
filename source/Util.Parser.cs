@@ -370,18 +370,31 @@ public static partial class Util
         }
     }
 
-    private static int InfixPrecedence(string str, int pos)
+    internal static bool IsInfixOperatorName(string name)
     {
+        if (name.Length == 0 || name.Any(IsSymbolStopChar))
+            return false;
+        return Parse(name, out var after) is Symbol symbol &&
+               after.Length == 0 && symbol.ToString() == name;
+    }
+
+    private static int InfixPrecedence(string str, int pos, out int length)
+    {
+        length = 0;
         if (pos >= str.Length || pos == 0 ||
-            !(char.IsWhiteSpace(str[pos - 1]) || str[pos - 1] is ')' or '}') ||
-            (pos + 1 < str.Length && !char.IsWhiteSpace(str[pos + 1]) && str[pos + 1] is not '(' and not '{'))
-            return 0;
-        return str[pos] switch
-        {
-            '+' or '-' => 1,
-            '*' or '/' => 2,
-            _ => 0
-        };
+            !(char.IsWhiteSpace(str[pos - 1]) || str[pos - 1] is ')' or '}'))
+            return -1;
+
+        int end = pos;
+        while (end < str.Length && !IsSymbolStopChar(str[end])) end++;
+        if (end == pos || (end < str.Length && !char.IsWhiteSpace(str[end]) && str[end] is not '(' and not '{'))
+            return -1;
+        string op = str[pos..end];
+        var operators = (IReadOnlyDictionary<string, int>?)InterpreterContext.Current?.InfixOperators
+            ?? InterpreterContext.DefaultInfixOperators;
+        if (!operators.TryGetValue(op, out int precedence)) return -1;
+        length = end - pos;
+        return precedence;
     }
 
     private static object ParseInfixOperand(string str, ref int pos)
@@ -402,13 +415,13 @@ public static partial class Util
             object? first = ParseAt(str, ref probe);
             SkipInfixTrivia(str, ref probe);
             if (first is Symbol or Pair && probe < str.Length && str[probe] != ')' &&
-                InfixPrecedence(str, probe) == 0)
+                InfixPrecedence(str, probe, out _) < 0)
             {
                 pos = start;
                 return ParseListLiteral(str, ref pos);
             }
 
-            object grouped = ParseInfixExpression(str, ref pos, 1);
+            object grouped = ParseInfixExpression(str, ref pos, 0);
             SkipInfixTrivia(str, ref pos);
             if (pos >= str.Length || str[pos] != ')')
                 throw new LispException("infix expression: expected ')'");
@@ -427,9 +440,10 @@ public static partial class Util
         while (true)
         {
             SkipInfixTrivia(str, ref pos);
-            int precedence = InfixPrecedence(str, pos);
+            int precedence = InfixPrecedence(str, pos, out int opLength);
             if (precedence < minPrecedence) return left;
-            string op = str[pos++].ToString();
+            string op = str.Substring(pos, opLength);
+            pos += opLength;
             object right = ParseInfixExpression(str, ref pos, precedence + 1);
             var call = new Pair(Symbol.Create(op), new Pair(left, new Pair(right)));
             RegisterPairSource(call, start, pos);
@@ -440,7 +454,7 @@ public static partial class Util
     private static object ParseInfixLiteral(string str, ref int pos)
     {
         pos++;
-        object result = ParseInfixExpression(str, ref pos, 1);
+        object result = ParseInfixExpression(str, ref pos, 0);
         SkipInfixTrivia(str, ref pos);
         if (pos >= str.Length || str[pos] != '}')
             throw new LispException("infix expression: expected an operator or '}'");

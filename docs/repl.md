@@ -17,6 +17,7 @@ The prompt is `lisp>`. Multi-line entries show `...` until parentheses balance.
 :help
 :env [pattern]
 :doc NAME
+:infix NAME PRECEDENCE
 :expand EXPR
 :load FILE
 :time EXPR
@@ -26,6 +27,13 @@ The prompt is `lisp>`. Multi-line entries show `...` until parentheses balance.
 :history /pattern/
 :quit / :exit
 ```
+
+For example, `:infix modulo 2` enables `{10 modulo 3}` for this session.
+`:env` displays registered infix operators and their precedence. Higher
+precedence binds more tightly; the numeric library registers comparisons at 0,
+`+` and `-` at 1, `*` and `/` at 2, and `**` and `^` at 3.
+Equal-precedence operators associate left to right. See
+[Infix Arithmetic](reference.md#infix-arithmetic) for details.
 
 During a debugger pause, these commands are also available:
 

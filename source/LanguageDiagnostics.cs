@@ -8,18 +8,19 @@ internal static class LanguageDiagnostics
 
     public static IReadOnlyList<LspDiagnostic> Analyze(
         string text, IEnumerable<string> documents, IEnumerable<(string Name, object Value)> bindings,
-        IEnumerable<string> macros)
+        IEnumerable<string> macros, IEnumerable<string> infixOperators)
     {
         var globals = new Dictionary<string, Binding>(StringComparer.Ordinal);
         foreach (var (name, value) in bindings)
             globals[name] = value is Closure closure && (value.GetType() == typeof(Closure) || value is VmClosure)
                 ? Parameters(closure.ids) : new Binding();
         var macroNames = new HashSet<string>(macros, StringComparer.Ordinal);
+        var operators = new HashSet<string>(infixOperators, StringComparer.Ordinal) { "+", "-", "*", "/" };
         var assignedNames = new HashSet<string>(StringComparer.Ordinal);
         var forms = new List<Node>();
         foreach (string document in documents)
         {
-            var parsed = new Reader(document).ReadAll();
+            var parsed = new Reader(document, operators).ReadAll();
             if (ReferenceEquals(document, text))
                 forms = parsed;
             foreach (var form in parsed)
@@ -277,7 +278,7 @@ internal static class LanguageDiagnostics
         }
     }
 
-    private sealed class Reader(string text)
+    private sealed class Reader(string text, HashSet<string> infixOperators)
     {
         private int _pos;
         public List<Node> ReadAll()
@@ -400,10 +401,10 @@ internal static class LanguageDiagnostics
             return new Node(literal ? null : token, start, _pos);
         }
 
-        private static Node InfixGroup(Node node)
+        private Node InfixGroup(Node node)
         {
             if (node.Items is not { Count: > 0 } items || node.Infix ||
-                (items.Count > 1 && items[1].Atom is not ("+" or "-" or "*" or "/")))
+                (items.Count > 1 && (items[1].Atom is not { } op || !infixOperators.Contains(op))))
                 return node;
             return node with { Items = items.Select(InfixGroup).ToList(), Infix = true };
         }

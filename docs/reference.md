@@ -555,6 +555,7 @@ Type `(exit)` to quit from Scheme code, or use REPL commands:
 :help                 Show REPL command help
 :env [pattern]        Show environment bindings (optional wildcard filter)
 :doc NAME             Show documentation for a symbol
+:infix NAME PRECEDENCE Register an infix operator for this session
 :load FILE            Load and evaluate a Scheme source file
 :time EXPR            Evaluate expression and print elapsed time
 :disasm NAME [MODE]   Disassemble a procedure binding (mode: auto|full|compact)
@@ -672,14 +673,18 @@ Named characters: `#\space`, `#\newline`, `#\tab`.
 
 ### Infix Arithmetic
 
-Braces provide an optional infix notation for `+`, `-`, `*`, and `/`. Multiplication
-and division have higher precedence than addition and subtraction; operators at
-the same precedence associate left to right. Binary operators must be separated
+Braces provide an optional infix notation. With the numeric library loaded,
+comparison operators `<`, `<=`, `=`, `<>`, `>=`, and `>` have precedence 0;
+`+` and `-` have precedence 1; `*` and `/` have precedence 2; and `**` and `^`
+have precedence 3. Higher precedence binds more tightly; operators at the same
+precedence associate left to right. Binary operators must be separated
 from operands by whitespace or grouping delimiters, preserving Scheme identifiers
 such as `x-y` and rational literals such as `1/2`.
 
 ```scheme
 {1 + 2 * 3}                  ; => 7
+{3 ** 5}                     ; => 243
+{1 + 2 < 2 * 2}             ; => #t
 {(1 + 2) * 3}                ; => 9
 (let ((x-y 5)) {x-y + 1/2}) ; => 11/2
 {(abs -3) * 2}               ; => 6
@@ -692,6 +697,23 @@ not a zero-argument call; use `(begin (f))` to call a zero-argument procedure in
 braces. Negative number literals and prefix calls such as `(- x)` are supported.
 Braces are reader syntax and expand into ordinary prefix calls, including when quoted;
 they are therefore reserved delimiters rather than parts of symbol names.
+
+Use `:infix NAME PRECEDENCE` in the REPL, or `(infix! 'NAME PRECEDENCE)` in
+Scheme source files, to register another function name or change an existing
+operator's precedence for the current interpreter session:
+
+```scheme
+:infix modulo 2
+{10 modulo 3}               ; => 1
+```
+
+Precedence must be an integer from 0 to 2147483646. Equal-precedence operators
+associate left to right, including `**`; use parentheses for a different
+grouping. Comparisons are binary, so use `(and {1 < 2} {2 < 3})` rather than
+chaining them. Names are resolved as ordinary functions when evaluated;
+undefined names and incompatible arguments produce the usual errors.
+Registrations last only for the session. Use `:env` or `:env PATTERN` to see
+registered infix operators and their precedences.
 
 ---
 

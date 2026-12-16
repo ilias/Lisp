@@ -473,6 +473,103 @@ public sealed class InterpreterTests
         Assert.Equal("(+ 1 (* 2 3))", Util.Dump(host.Eval("'{1 + 2 * 3}")));
     }
 
+    [Fact]
+    public void ReplInfixRegistersNamedOperatorsWithPrecedencePerHost()
+    {
+        using var output = new StringWriter();
+        var host = new InterpreterHost(new InterpreterHostOptions { DiagnosticOutput = output });
+        host.LoadInitFromBaseDirectory();
+        var other = CreateHost();
+        host.Eval("(define (join a b) (+ (* a 10) b))");
+
+        Assert.True(host.ExecuteReplCommand(":infix join 3"));
+        Assert.True(host.ExecuteReplCommand(":infix ** 3"));
+        Assert.Equal(47, host.Eval("{1 + 2 join 3 * 2}"));
+        Assert.Equal(123, host.Eval("{1 join 2 join 3}"));
+        Assert.Equal(46, host.Eval("{(2 join 3) * 2}"));
+        Assert.Equal(12, host.Eval("{(join 1 2)}"));
+        Assert.Equal(7, host.Eval("(let ((join +)) {3 join 4})"));
+        Assert.Equal(243d, Convert.ToDouble(host.Eval("{3 ** 5}")));
+        Assert.Equal("(** 3 5)", Util.Dump(host.Eval("'{3 ** 5}")));
+        Assert.Throws<LispException>(() => other.Eval("{3 join 5}"));
+        Assert.True(host.ExecuteReplCommand(":infix later 3"));
+        Assert.Throws<LispException>(() => host.Eval("{1 later 2}"));
+        host.Eval("(define (later a b) (- a b))");
+        Assert.Equal(-1, host.Eval("{1 later 2}"));
+        Assert.Throws<LispException>(() => host.Eval("{1 later}"));
+
+        Assert.True(host.ExecuteReplCommand(":infix join 1"));
+        Assert.Equal(15, host.Eval("{1 join 2 + 3}"));
+        Assert.True(host.ExecuteReplCommand(":infix + 3"));
+        Assert.Equal(9, host.Eval("{1 + 2 * 3}"));
+        Assert.Equal(7, other.Eval("{1 + 2 * 3}"));
+    }
+
+    [Fact]
+    public void ReplInfixRejectsInvalidArgumentsWithoutRegisteringOperators()
+    {
+        using var output = new StringWriter();
+        var host = new InterpreterHost(new InterpreterHostOptions { DiagnosticOutput = output });
+        host.LoadInitFromBaseDirectory();
+
+        foreach (var command in new[] { ":infix", ":infix join -1", ":infix join 2147483647",
+                     ":infix join invalid", ":infix 123 3", ":infix #b 3", ":infix join 3 extra" })
+            Assert.True(host.ExecuteReplCommand(command));
+
+        Assert.Contains("usage: :infix", output.ToString());
+        Assert.Contains("operator name must be a Scheme symbol", output.ToString());
+        Assert.Throws<LispException>(() => host.Eval("{1 join 2}"));
+    }
+
+    [Fact]
+    public void NumericLibraryRegistersInfixOperatorsAndEnvShowsPrecedence()
+    {
+        using var output = new StringWriter();
+        var host = new InterpreterHost(new InterpreterHostOptions { DiagnosticOutput = output });
+        host.LoadInitFromBaseDirectory();
+        var second = CreateHost();
+
+        foreach (var current in new[] { host, second })
+        {
+            Assert.Equal(243d, Convert.ToDouble(current.Eval("{3 ** 5}")));
+            Assert.Equal(8d, Convert.ToDouble(current.Eval("{2 ^ 3}")));
+            Assert.Equal(true, current.Eval("{1 + 2 < 2 * 2}"));
+            Assert.Equal(true, current.Eval("{3 <= 3}"));
+            Assert.Equal(true, current.Eval("{3 = 3}"));
+            Assert.Equal(true, current.Eval("{3 <> 4}"));
+            Assert.Equal(true, current.Eval("{4 >= 4}"));
+            Assert.Equal(true, current.Eval("{4 > 3}"));
+        }
+
+        host.ExecuteReplCommand(":infix custom 0");
+        host.ExecuteReplCommand(":env");
+        Assert.Contains("[infix]     +  precedence 1", output.ToString());
+        Assert.Contains("[infix]     **  precedence 3", output.ToString());
+        Assert.Contains("[infix]     <  precedence 0", output.ToString());
+        Assert.Contains("[infix]     custom  precedence 0", output.ToString());
+
+        output.GetStringBuilder().Clear();
+        host.ExecuteReplCommand(":env **");
+        Assert.Contains("[infix]     **  precedence 3", output.ToString());
+        Assert.DoesNotContain("[infix]     custom", output.ToString());
+
+        output.GetStringBuilder().Clear();
+        host.ExecuteReplCommand(":env cus*");
+        Assert.Contains("[infix]     custom  precedence 0", output.ToString());
+        Assert.DoesNotContain("[infix]     **", output.ToString());
+    }
+
+    [Fact]
+    public void SchemeInfixRegistrationValidatesArgumentsAndAppliesBeforeNextForm()
+    {
+        var host = CreateHost();
+        Assert.Equal(3, host.Eval("(define (combine a b) (+ a b)) (infix! 'combine 0) {1 combine 2}"));
+        Assert.Throws<LispException>(() => host.Eval("(infix! 'combine -1)"));
+        Assert.Throws<LispException>(() => host.Eval("(infix! 'combine 2147483647)"));
+        Assert.Throws<LispException>(() => host.Eval("(infix! \"combine\" 2)"));
+        Assert.Throws<LispException>(() => host.Eval("(infix! 'combine 2 3)"));
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("{1 +}")]

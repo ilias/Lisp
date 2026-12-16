@@ -31,6 +31,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["call-static"] = Call_Static_Prim,
         ["load-package"] = LoadPackage_Prim,
         ["env"] = Env_Prim,
+        ["infix!"] = Infix_Prim,
         ["disasm"] = Disasm_Prim,
         ["disasm-threshold"] = DisasmThreshold_Prim,
         ["disasm-profile"] = DisasmProfile_Prim,
@@ -128,7 +129,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
             "real-part", "imag-part", "make-rectangular", "make-polar", "magnitude", "angle",
             "error-object?", "error-object-message", "error-object-irritants",
             "%raise", "%raise-continuable", "%try-handler", "%make-error-object",
-            "load", "new",
+            "load", "new", "infix!",
             "load-package",
             "->string", "->int", "->double", "->bool", "typeof", "cast",
             "define-library", "import", "env-set!", "env-ref",
@@ -470,7 +471,8 @@ public class Prim(Primitive prim, Pair? args) : Expression
         ["load-package"]          = "(load-package \"PackageId@Version\" [tfm]) → Download/load NuGet package assemblies at runtime.",
 
         // Environment / introspection
-        ["env"]                   = "(env [filter]) → List global functions and macros; filter accepts wildcards.",
+        ["env"]                   = "(env [filter]) → List global functions, macros and infix operators; filter accepts wildcards.",
+        ["infix!"]                = "(infix! 'name precedence) → Register an infix operator in the current interpreter.",
         ["doc"]                   = "(doc name) → Show documentation for a procedure, macro, or built-in.",
         ["apropos"]               = "(apropos query) → List all definitions matching a substring.",
         ["disasm"]                = "(disasm proc [mode]) → Show disassembly; mode is 'auto (default), 'full, or 'compact.",
@@ -617,6 +619,7 @@ public class Prim(Primitive prim, Pair? args) : Expression
         bool Matches(string name)
         {
             if (filter == null) return true;
+            if (filter == "*" || name == filter) return true;
             if (!isWildcard) return name == filter;
             if (wcPrefix != null) return name.StartsWith(wcPrefix, StringComparison.OrdinalIgnoreCase);
             if (wcContains != null) return name.Contains(wcContains, StringComparison.OrdinalIgnoreCase);
@@ -655,6 +658,21 @@ public class Prim(Primitive prim, Pair? args) : Expression
             ConsoleOutput.Writer.WriteLine($"[built-in]  {name}");
         }
 
+        foreach (var (name, precedence) in InterpreterContext.RequireCurrent().InfixOperators.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            if (Matches(name))
+                ConsoleOutput.Writer.WriteLine($"[infix]     {name}  precedence {precedence}");
+        }
+
+        return Pair.Empty;
+    }
+
+    public static object Infix_Prim(Pair? args)
+    {
+        var values = Pair.IsNull(args) ? [] : args!.ToArray();
+        if (values.Length != 2 || values[0] is not Symbol name || values[1] is not int precedence)
+            throw new LispException("infix!: expected a symbol and an integer precedence");
+        InterpreterContext.RequireCurrent().RegisterInfixOperator(name.ToString(), precedence);
         return Pair.Empty;
     }
 

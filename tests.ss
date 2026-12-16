@@ -154,6 +154,31 @@
 (check "infix within prefix"     14     (* 2 {1 + 2 * 3}))
 (check "infix nested braces"      7     {1 + {2 * 3}})
 (check "infix quoted expansion"   '(+ 1 (* 2 3)) '{1 + 2 * 3})
+(check "infix exponent **"        243   {3 ** 5})
+(check "infix exponent ^"         8     {2 ^ 3})
+(check "infix exponent precedence" 18   {2 * 3 ** 2})
+(check "infix exponent left associativity" 64 {2 ** 3 ** 2})
+(check "infix comparison <"       #t    {2 < 3})
+(check "infix comparison <="      #t    {3 <= 3})
+(check "infix comparison ="       #t    {3 = 3})
+(check "infix comparison <>"      #t    {3 <> 4})
+(check "infix comparison >="      #t    {3 >= 3})
+(check "infix comparison >"       #t    {4 > 3})
+(check "infix comparison false"   #f    {2 > 3})
+(check "infix comparison precedence" #t {1 + 2 < 2 * 2})
+(check "infix quoted comparison"  '(< (+ 1 2) (* 2 2)) '{1 + 2 < 2 * 2})
+(define (infix-test-combine a b) (+ (* a 10) b))
+(infix! 'infix-test-combine 3)
+(check "infix registered operator precedence" 47 {1 + 2 infix-test-combine 3 * 2})
+(check "infix registered operator left associativity" 123 {1 infix-test-combine 2 infix-test-combine 3})
+(check "infix registered lexical binding" 7 (let ((infix-test-combine +)) {3 infix-test-combine 4}))
+(infix! 'infix-test-combine 0)
+(check "infix changed operator precedence" 33 {1 + 2 infix-test-combine 3})
+(check "infix rejects negative precedence" 'caught (try (infix! 'infix-test-combine -1) 'caught))
+(check "infix rejects oversized precedence" 'caught (try (infix! 'infix-test-combine 2147483647) 'caught))
+(check "infix rejects non-symbol name" 'caught (try (infix! "infix-test-combine" 1) 'caught))
+(check "infix rejects wrong arity" 'caught (try (infix! 'infix-test-combine 1 2) 'caught))
+(check "infix invalid registration preserves precedence" 33 {1 + 2 infix-test-combine 3})
 (check "infix comment"            3     {1 + ; comment inside expression
                                          2})
 (check "infix operands evaluated once in order" '(12 2)
@@ -4792,6 +4817,21 @@
   (string-contains
     (capture-console-output (lambda () (apropos "number?")))
     "(number? x)"))
+
+(check "env prints default infix precedence" #t
+  (string-contains
+    (capture-console-output (lambda () (env "**")))
+    "[infix]     **  precedence 3"))
+
+(check "env prints registered infix precedence" #t
+  (string-contains
+    (capture-console-output (lambda () (env "infix-test-*")))
+    "[infix]     infix-test-combine  precedence 0"))
+
+(check "env filters infix operators" #f
+  (string-contains
+    (capture-console-output (lambda () (env "infix-test-*")))
+    "[infix]     **"))
 
 (check "disasm identifies procedure" #t
   (string-contains

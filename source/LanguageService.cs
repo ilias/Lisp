@@ -11,6 +11,7 @@ public sealed class LanguageService(InterpreterHost host)
     };
 
     private readonly Dictionary<string, OpenDocument> _documents = new(StringComparer.Ordinal);
+    private int _infixOperatorRevision;
 
     public void Open(string uri, int version, string text) =>
         _documents[uri] = CreateDocument(uri, version, text);
@@ -27,6 +28,12 @@ public sealed class LanguageService(InterpreterHost host)
 
     public IReadOnlyList<LspDiagnostic> GetDiagnostics(string uri)
     {
+        if (_infixOperatorRevision != host.Program.Context.InfixOperatorRevision)
+        {
+            foreach (var (key, open) in _documents.ToArray())
+                _documents[key] = CreateDocument(key, open.Version, open.Text);
+            _infixOperatorRevision = host.Program.Context.InfixOperatorRevision;
+        }
         if (!_documents.TryGetValue(uri, out var document))
             return [];
         if (document.Diagnostics.Count != 0)
@@ -36,7 +43,8 @@ public sealed class LanguageService(InterpreterHost host)
             document.Text,
             _documents.Values.Select(item => item.Text),
             host.Program.InitEnv.table.Select(pair => (pair.Key.ToString(), pair.Value)),
-            host.Program.Context.Macros.Keys.Select(symbol => symbol.ToString()!));
+            host.Program.Context.Macros.Keys.Select(symbol => symbol.ToString()!),
+            host.Program.Context.InfixOperators.Keys);
     }
 
     public IReadOnlyList<LspCompletionItem> Complete(string uri, int line, int character)
@@ -179,7 +187,7 @@ public sealed class LanguageService(InterpreterHost host)
             try
             {
                 using var scope = Util.PushSourceContext(source, offset);
-                form = Util.Parse(remaining, out after);
+                (form, after) = host.ParseForLanguageService(remaining);
             }
             catch (Exception exception)
             {

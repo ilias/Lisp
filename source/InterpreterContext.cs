@@ -143,6 +143,23 @@ public sealed class InterpreterContext
     public Dictionary<object, object?> Macros { get; } = [];
     public Dictionary<object, string> MacroDocComments { get; } = [];
     public Dictionary<string, Env> Modules { get; } = new(StringComparer.Ordinal);
+    internal static readonly IReadOnlyDictionary<string, int> DefaultInfixOperators =
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["+"] = 1, ["-"] = 1, ["*"] = 2, ["/"] = 2
+        };
+    internal Dictionary<string, int> InfixOperators { get; } = new(DefaultInfixOperators, StringComparer.Ordinal);
+    internal int InfixOperatorRevision { get; set; }
+
+    internal void RegisterInfixOperator(string name, int precedence)
+    {
+        if (!Util.IsInfixOperatorName(name))
+            throw new LispException("infix operator name must be a Scheme symbol");
+        if (precedence < 0 || precedence == int.MaxValue)
+            throw new LispException("infix precedence must be an integer from 0 to 2147483646");
+        InfixOperators[name] = precedence;
+        InfixOperatorRevision++;
+    }
     public Dictionary<string, Util.SourceDocument> SourceDocuments { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Symbol> Symbols { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Symbol> Gensyms { get; } = new(StringComparer.Ordinal);

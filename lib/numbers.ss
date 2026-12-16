@@ -1,5 +1,10 @@
 
 ;; --- Arithmetic operators (variadic) ---
+(infix! '+ 1)
+(infix! '- 1)
+(infix! '* 2)
+(infix! '/ 2)
+
 ;; (+) ==> 0  ;  (+ 1 2 3) ==> 6
 (define (+ . lst)       (reduce (lambda (a b)(CALLNATIVE 'AddObj a b)) 0 lst))
 ;; (-) negate a single number or subtract left-to-right.
@@ -23,6 +28,12 @@
 (define (>= . lst)      (COMPARE-ALL (lambda (a b) (not (< a b)))        ,@lst))
 ;; (> n ...) -- #t if each consecutive pair is in strictly descending order.
 (define (>  . lst)      (COMPARE-ALL (lambda (a b) (not (<= a b)))       ,@lst))
+(infix! '< 0)
+(infix! '<= 0)
+(infix! '= 0)
+(infix! '<> 0)
+(infix! '>= 0)
+(infix! '> 0)
 
 ;; --- Numeric predicates and type tests ---
 
@@ -74,6 +85,8 @@
 ;; (** a b) -- raise a to the power b; equivalent to expt.
 (define (** a b)        (expt a b))
 (define (^ a b)         (expt a b))
+(infix! '** 3)
+(infix! '^ 3)
 
 ;; (! n) -- factorial of n.
 ;; Example: (! 5) ==> 120

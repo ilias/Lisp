@@ -115,11 +115,19 @@ public sealed class InterpreterHost
             InterpreterContext.Current = Program.Context;
             action();
         }
+
         finally
         {
             InterpreterContext.Current = previous;
         }
     }
+
+    internal (object? Form, string After) ParseForLanguageService(string text) =>
+        WithCurrentContext(() =>
+        {
+            var form = Util.Parse(text, out var after);
+            return (form, after);
+        });
 
     /// <summary>Adds a directory used to resolve Scheme libraries and relative loads.</summary>
     public void AddLibraryPath(string path)
@@ -295,8 +303,9 @@ public sealed class InterpreterHost
     {
         ConsoleOutput.Writer.WriteLine("REPL commands:");
         ConsoleOutput.Writer.WriteLine("  :help                 Show REPL command help");
-        ConsoleOutput.Writer.WriteLine("  :env [pattern]        Show functions and macros (optional wildcard filter)");
+        ConsoleOutput.Writer.WriteLine("  :env [pattern]        Show bindings and infix operators (optional wildcard filter)");
         ConsoleOutput.Writer.WriteLine("  :doc NAME             Show docs for a symbol");
+        ConsoleOutput.Writer.WriteLine("  :infix NAME PRECEDENCE Register an infix operator");
         ConsoleOutput.Writer.WriteLine("  :expand EXPR          Show macro-expanded form without evaluating it");
         ConsoleOutput.Writer.WriteLine("  :load FILE            Load and evaluate a Scheme source file");
         ConsoleOutput.Writer.WriteLine("  :time EXPR            Evaluate expression and print elapsed time");
@@ -362,6 +371,30 @@ public sealed class InterpreterHost
                 else
                     PrintResult(Prim.Env_Prim(arg.Length == 0 ? null : new Pair(arg)));
                 return true;
+
+            case "infix":
+            {
+                var parts = arg.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int precedence) ||
+                    precedence < 0 || precedence == int.MaxValue)
+                {
+                    ConsoleOutput.Writer.WriteLine("usage: :infix NAME PRECEDENCE (precedence must be an integer from 0 to 2147483646)");
+                    return true;
+                }
+
+                try
+                {
+                    Program.Context.RegisterInfixOperator(parts[0], precedence);
+                }
+                catch (LispException exception)
+                {
+                    ConsoleOutput.Writer.WriteLine($"error: invalid infix operator name: {exception.Message}");
+                    return true;
+                }
+
+                ConsoleOutput.Writer.WriteLine($"infix operator {parts[0]} registered with precedence {precedence}");
+                return true;
+            }
 
             case "doc":
                 if (arg.Length == 0)

@@ -130,6 +130,26 @@ public sealed class LanguageServerTests
     }
 
     [Fact]
+    public void RegisteredInfixOperatorsRefreshLanguageDiagnostics()
+    {
+        using var output = new StringWriter();
+        var host = new InterpreterHost(new InterpreterHostOptions { DiagnosticOutput = output });
+        host.LoadInitFromBaseDirectory();
+        host.Eval("(define (combine a b) (+ a b))");
+        var service = new LanguageService(host);
+        const string uri = "file:///workspace/custom-infix.ss";
+        service.Open(uri, 1, "{(1 combine 2) * 3}");
+        Assert.NotEmpty(service.GetDiagnostics(uri));
+
+        host.ExecuteReplCommand(":infix combine 3");
+
+        Assert.Empty(service.GetDiagnostics(uri));
+        service.Change(uri, 2, "{(missing combine 2) * 3}");
+        Assert.Contains(service.GetDiagnostics(uri), d => d.Message.Contains("'missing'"));
+        Assert.DoesNotContain(service.GetDiagnostics(uri), d => d.Message.Contains("'combine'"));
+    }
+
+    [Fact]
     public void DiagnosticsWarnAboutUnboundNamesAndKnownProcedureArityAtIdentifierRanges()
     {
         var service = new LanguageService(CreateHost());
