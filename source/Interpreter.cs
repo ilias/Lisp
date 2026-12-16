@@ -188,24 +188,24 @@ public static class Interpreter
         return depth;
     }
 
-    // Use ReadLine library only when stdin is an interactive terminal; fall back to
-    // Console.ReadLine() when stdin is redirected (pipes, scripts) so that EOF
-    // (null return) is detected correctly and we don't loop forever.
+    // Redirected stdin must use Console.ReadLine() so EOF is detected correctly.
     private static bool IsInteractive => !Console.IsInputRedirected;
 
-    private static string? ReadPromptLine(string prompt)
+    private static string? ReadPromptLine(string prompt, ReplCompletion completion, string precedingLines)
     {
         if (IsInteractive)
-            return ReadLine.Read(prompt, "");
+            return Console.IsOutputRedirected
+                ? ReadLine.Read(prompt, "")
+                : ReplLineEditor.Read(prompt, ReadLine.GetHistory(), completion, precedingLines);
         // Non-interactive: print prompt to stderr so it doesn't pollute piped output,
         // then read from the redirected stdin. Returns null at EOF.
         Console.Error.Write(prompt);
         return Console.ReadLine();
     }
 
-    private static string? ReadSubmission(InterpreterRuntime runtime)
+    private static string? ReadSubmission(InterpreterRuntime runtime, ReplCompletion completion)
     {
-        string? firstLine = ReadPromptLine("lisp> ");
+        string? firstLine = ReadPromptLine("lisp> ", completion, "");
         if (firstLine == null) return null;
         if (string.IsNullOrWhiteSpace(firstLine)) return string.Empty;
 
@@ -213,7 +213,7 @@ public static class Interpreter
         buffer.AppendLine(firstLine);
         while (ParenDepth(buffer.ToString()) > 0)
         {
-            string? continuation = ReadPromptLine("...    ");
+            string? continuation = ReadPromptLine("...    ", completion, buffer.ToString());
             if (continuation == null) break;
             buffer.AppendLine(continuation);
         }
@@ -251,6 +251,7 @@ public static class Interpreter
         runtime.EndProgram = false;
         runtime.EnsureCancelHandlerRegistered();
         runtime.LoadPersistentHistory(IsInteractive, line => ReadLine.AddHistory(line));
+        var completion = new ReplCompletion(host);
         host.PrintReplCommandHelp();
         try
         {
@@ -258,7 +259,7 @@ public static class Interpreter
             {
                 try
                 {
-                    var input = ReadSubmission(runtime);
+                    var input = ReadSubmission(runtime, completion);
                     if (input == null) break;
                     if (input.Length == 0) continue;
                     if (host.TryHandleReplCommand(input)) continue;

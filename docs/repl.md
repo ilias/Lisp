@@ -11,6 +11,11 @@ dotnet run
 
 The prompt is `lisp>`. Multi-line entries show `...` until parentheses balance.
 
+In an interactive terminal, press Tab after a symbol prefix to complete a
+unique match. If there are multiple matches, press Tab twice to list them while
+keeping your input. Suggestions include current session bindings, macros, and
+special forms. Redirected input remains line-oriented and does not use completion.
+
 ## REPL Commands
 
 ```text

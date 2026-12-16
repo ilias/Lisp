@@ -22,6 +22,86 @@ public sealed class LanguageServerTests
     }
 
     [Fact]
+    public void ReplDoubleTabListsSessionMatchesWithoutChangingInput()
+    {
+        var host = CreateHost();
+        host.Eval("(define set-custom-value 1)");
+        var completion = new ReplCompletion(host);
+        var editor = new ReplLineEditor([], (text, cursor) => completion.Find("", text, cursor));
+        foreach (char ch in "(set-") editor.HandleKey(Key(ch));
+
+        Assert.Empty(editor.HandleKey(Tab()));
+        var matches = editor.HandleKey(Tab());
+
+        Assert.Contains("set-of", matches);
+        Assert.Contains("set-custom-value", matches);
+        Assert.Equal("(set-", editor.Text);
+        Assert.Equal(5, editor.Cursor);
+
+        editor.HandleKey(new ConsoleKeyInfo('\0', ConsoleKey.LeftArrow, false, false, false));
+        Assert.Empty(editor.HandleKey(Tab()));
+    }
+
+    [Fact]
+    public void ReplTabCompletesUniqueMatchAtCursorAndPreservesSuffix()
+    {
+        var host = CreateHost();
+        host.Eval("(define unique-completion-name 1)");
+        var completion = new ReplCompletion(host);
+        var editor = new ReplLineEditor([], (text, cursor) => completion.Find("", text, cursor));
+        foreach (char ch in "(unique-comp)") editor.HandleKey(Key(ch));
+        editor.HandleKey(new ConsoleKeyInfo('\0', ConsoleKey.LeftArrow, false, false, false));
+
+        Assert.Empty(editor.HandleKey(Tab()));
+        Assert.Equal("(unique-completion-name)", editor.Text);
+        Assert.Equal(editor.Text.Length - 1, editor.Cursor);
+    }
+
+    [Fact]
+    public void ReplCompletionUsesContinuationContextAndIgnoresEmptyPrefixes()
+    {
+        var completion = new ReplCompletion(CreateHost());
+        var (start, matches) = completion.Find("(define buffer-name 1)\n", "(buffer-", 8);
+        Assert.Equal(1, start);
+        Assert.Contains("buffer-name", matches);
+        Assert.Empty(completion.Find("", "(", 1).Matches);
+    }
+
+    [Fact]
+    public void ReplCompletionDoesNotTruncateLargeMatchLists()
+    {
+        var host = CreateHost();
+        for (int i = 0; i < 105; i++)
+            host.Eval($"(define repl-completion-test-{i} {i})");
+
+        var completion = new ReplCompletion(host);
+        Assert.Equal(105, completion.Find("", "repl-completion-test-", 21).Matches.Length);
+    }
+
+    [Fact]
+    public void ReplEditingResetsDoubleTabAndPreservesHistoryDraft()
+    {
+        var editor = new ReplLineEditor(["previous"], (_, _) => (0, ["first", "second"]));
+        editor.HandleKey(Key('x'));
+        Assert.Empty(editor.HandleKey(Tab()));
+        editor.HandleKey(Key('y'));
+        editor.HandleKey(new ConsoleKeyInfo('\b', ConsoleKey.Backspace, false, false, false));
+        Assert.Empty(editor.HandleKey(Tab()));
+        Assert.Equal(2, editor.HandleKey(Tab()).Length);
+        editor.HandleKey(new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false));
+        Assert.Equal("previous", editor.Text);
+        editor.HandleKey(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false));
+        Assert.Equal("x", editor.Text);
+        Assert.Equal(1, editor.Cursor);
+    }
+
+    private static ConsoleKeyInfo Key(char ch) =>
+        new(ch, ConsoleKey.A, false, false, false);
+
+    private static ConsoleKeyInfo Tab() =>
+        new('\t', ConsoleKey.Tab, false, false, false);
+
+    [Fact]
     public void CompletionIncludesWorkspaceDefinitionsAndReplacesThePrefix()
     {
         var service = new LanguageService(CreateHost());

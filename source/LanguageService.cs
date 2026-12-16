@@ -47,7 +47,10 @@ public sealed class LanguageService(InterpreterHost host)
             host.Program.Context.InfixOperators.Keys);
     }
 
-    public IReadOnlyList<LspCompletionItem> Complete(string uri, int line, int character)
+    public IReadOnlyList<LspCompletionItem> Complete(string uri, int line, int character) =>
+        Complete(uri, line, character, 100);
+
+    internal IReadOnlyList<LspCompletionItem> Complete(string uri, int line, int character, int limit)
     {
         if (!_documents.TryGetValue(uri, out var document))
             return [];
@@ -96,7 +99,7 @@ public sealed class LanguageService(InterpreterHost host)
             .OrderBy(item => item.Label.StartsWith(prefix, StringComparison.Ordinal) ? 0 : 1)
             .ThenBy(item => item.Label.Length)
             .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
-            .Take(100)
+            .Take(limit)
             .Select((item, index) => new LspCompletionItem(
                 item.Label,
                 item.Kind,
