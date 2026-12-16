@@ -57,6 +57,9 @@
 (define (bit-or a b)    (CALLNATIVE 'BitOrObj a b))
 ;; (bit-xor a b) -- bitwise exclusive OR of two integers.
 (define (bit-xor a b)   (CALLNATIVE 'BitXorObj a b))
+(infix! 'bit-and 0)
+(infix! 'bit-or 0)
+(infix! 'bit-xor 0)
 
 ;; (ceiling x) -- smallest integer >= x; exact integers are returned unchanged.
 (define (ceiling x)     (if (exact? x) x (call-static 'System.Math 'Ceiling (todouble x))))
@@ -167,6 +170,7 @@
             (and (negative? r) (negative? y)))
         r
         (+ r y))))
+(infix! 'modulo  0)
 
 ;; (neg a) -- negate a (multiply by -1).
 (define (neg a)         (CALLNATIVE 'NegObj a))
@@ -195,6 +199,7 @@
 ;; (quotient x y) -- integer division truncating toward zero.
 ;; Example: (quotient 13 4) ==> 3
 (define (quotient x y)  (CALLNATIVE 'IDivObj x y))
+(infix! 'quotient 0)
 ;; (real? n) -- #t for real-valued numbers, including complex values with zero imaginary part.
 (define (real? n)       (and (number? n)
                              (or (not (eqv? (call n 'GetType) (get-type "System.Numerics.Complex")))
@@ -205,6 +210,7 @@
 ;; (remainder x y) -- remainder with the sign of the dividend (x).
 ;; Example: (remainder 13 4) ==> 1  ;  (remainder -13 4) ==> -1
 (define (remainder x y) (CALLNATIVE 'ModObj x y))
+(infix! 'remainder 0)
 (define (round a)       (if (exact? a) a (call-static 'System.Math 'Round (todouble a))))
 ;; (sin a) -- sine of a in radians, returned as a double.
 (define (sin a)         (call-static 'System.Math 'Sin (todouble a)))
@@ -322,6 +328,7 @@
 ;; Example: (base 2 123) ==> "1111011"
 ;; Example: (base 16 255) ==> "ff"
 (define (base b n) (number->string n b))
+(infix! 'base 0)
 
 ;; Convert a real value to normalized scientific notation, keeping exact
 ;; integer digits and using shortest round-trip digits for inexact values.
