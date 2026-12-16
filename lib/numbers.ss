@@ -96,7 +96,7 @@
 ;; Example: (!f 5) ==> 118.019 (approximation of 5!)
 (define (!f n) (* (sqrt (* 2 pi n)) (** (/ n e) n)))
 ;; using Stirling's approximation for factorial and infix notation.
-(define (!ff n) { (sqrt {2 * pi * n}) * (** {n / e} n) })
+(define (!ff n) { (sqrt {2 * pi * n}) * ((n / e) ^ n) })
 
 ;; (fib n) -- nth Fibonacci number (iterative, O(n) time).
 ;; Example: (fib 10) ==> 55
