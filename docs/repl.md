@@ -12,9 +12,22 @@ dotnet run
 The prompt is `lisp>`. Multi-line entries show `...` until parentheses balance.
 
 In an interactive terminal, press Tab after a symbol prefix to complete a
-unique match. If there are multiple matches, press Tab twice to list them while
-keeping your input. Suggestions include current session bindings, macros, and
-special forms. Redirected input remains line-oriented and does not use completion.
+unique match. If there are multiple matches, press Tab twice to list them, then
+use Up/Down (or Tab/Shift+Tab) and Enter to choose one. Escape closes the menu;
+typing another key closes it and continues editing. Completion includes current
+session bindings, macros, special forms, REPL commands, and paths after `:load`.
+Paths are entered without quotes, including paths containing spaces.
+
+Press F1 to show documentation for the symbol at the cursor. Press Ctrl+R to
+search history, type a search term, and press Ctrl+R again for an older match.
+Enter places the match in the input for editing; Escape cancels the search.
+
+Continuation lines are indented according to their open delimiters, except inside
+strings and block comments. Matching delimiters in the editable line are
+highlighted when the cursor is next to one; `--no-color` disables highlighting.
+For a match on an earlier continuation line, only the editable delimiter is
+highlighted. Redirected input remains line-oriented and does not use these
+interactive features.
 
 ## REPL Commands
 

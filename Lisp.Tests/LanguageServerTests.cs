@@ -95,6 +95,94 @@ public sealed class LanguageServerTests
         Assert.Equal(1, editor.Cursor);
     }
 
+    [Fact]
+    public void ReplCompletionMenuNavigatesAcceptsAndPreservesSuffix()
+    {
+        var editor = new ReplLineEditor([], (_, _) => (1, ["alpha", "alphabet"]));
+        foreach (char ch in "(al)") editor.HandleKey(Key(ch));
+        editor.HandleKey(Special(ConsoleKey.LeftArrow));
+        editor.HandleKey(Tab());
+        var menu = new ReplCompletionMenu(editor.HandleKey(Tab()));
+
+        Assert.Equal(ReplMenuAction.Continue, menu.HandleKey(Special(ConsoleKey.DownArrow)));
+        Assert.Equal("alphabet", menu.Selected);
+        Assert.Equal(ReplMenuAction.Accept, menu.HandleKey(Special(ConsoleKey.Enter)));
+        editor.AcceptCompletion(menu.Selected);
+        Assert.Equal("(alphabet)", editor.Text);
+        Assert.Equal(editor.Text.Length - 1, editor.Cursor);
+        Assert.Equal(ReplMenuAction.Cancel, menu.HandleKey(Special(ConsoleKey.Escape)));
+        Assert.Equal(ReplMenuAction.Forward, menu.HandleKey(Key('x')));
+    }
+
+    [Fact]
+    public void ReplCompletesCommandsAndLoadPathsWithSpaces()
+    {
+        var completion = new ReplCompletion(CreateHost());
+        Assert.Contains(":help", completion.Find("", ":he", 3).Matches);
+        Assert.Contains(":history", completion.Find("", ":hi", 3).Matches);
+        string directory = Path.Combine(Path.GetTempPath(), $"lisp-completion-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        string file = Path.Combine(directory, "my file.ss");
+        string nested = Path.Combine(directory, "my folder");
+        try
+        {
+            File.WriteAllText(file, "");
+            Directory.CreateDirectory(nested);
+            string input = ":load " + Path.Combine(directory, "my ");
+            var (start, matches) = completion.Find("", input, input.Length);
+            Assert.Equal(6, start);
+            Assert.Contains(file, matches);
+            Assert.Contains(nested + Path.DirectorySeparatorChar, matches);
+            string missing = ":load " + Path.Combine(directory, "missing", "x");
+            Assert.Empty(completion.Find("", missing, missing.Length).Matches);
+        }
+        finally
+        {
+            File.Delete(file);
+            Directory.Delete(nested);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public void ReplDocumentationUsesSymbolAtCursor()
+    {
+        var completion = new ReplCompletion(CreateHost());
+        Assert.Contains("first element", completion.Documentation("", "(car '(1))", 3));
+        Assert.Contains("No documentation", completion.Documentation("", "(unknown-name)", 5));
+    }
+
+    [Fact]
+    public void ReplReverseHistorySearchFindsOlderMatchesAndHandlesNoMatch()
+    {
+        var search = new ReplHistorySearch(["(display 1)", "(+ 2 3)", "(display 4)"]);
+        foreach (char ch in "display") search.Append(ch);
+        Assert.Equal("(display 4)", search.Match);
+        search.Previous();
+        Assert.Equal("(display 1)", search.Match);
+        search.Append('z');
+        Assert.Null(search.Match);
+        search.Backspace();
+        Assert.Equal("(display 4)", search.Match);
+    }
+
+    [Fact]
+    public void ReplParenthesisAssistanceIgnoresStringsCommentsAndCharacters()
+    {
+        const string input = "(list \"(\" #\\) #| ( #| ) |# ) |# (x))";
+        var pair = ReplSyntax.MatchingPair(input, input.Length);
+        Assert.NotNull(pair);
+        Assert.Equal((input.Length - 1, 0), pair.Value);
+        Assert.Null(ReplSyntax.MatchingPair(input, input.IndexOf('"') + 2));
+        Assert.Equal(2, ReplSyntax.Indentation("(list \"(\" #\\) ; (\n"));
+        Assert.Equal(0, ReplSyntax.Indentation("(display \"unfinished\n"));
+        Assert.Equal(0, ReplSyntax.Indentation("(list #| unfinished\n"));
+        Assert.Equal(4, ReplSyntax.Indentation("(let ((x 1))\n  (display x\n"));
+    }
+
+    private static ConsoleKeyInfo Special(ConsoleKey key) =>
+        new('\0', key, false, false, false);
+
     private static ConsoleKeyInfo Key(char ch) =>
         new(ch, ConsoleKey.A, false, false, false);
 

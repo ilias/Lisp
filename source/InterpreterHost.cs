@@ -323,6 +323,7 @@ public sealed class InterpreterHost
         ConsoleOutput.Writer.WriteLine("  :history [N]          Show recent REPL submissions (default 20)");
         ConsoleOutput.Writer.WriteLine("  :history /pattern/   Show matching history entries");
         ConsoleOutput.Writer.WriteLine("  :quit / :exit         Exit the REPL");
+        ConsoleOutput.Writer.WriteLine("Tab completes; Tab twice opens choices. F1 shows docs; Ctrl+R searches history.");
         ConsoleOutput.Writer.WriteLine("Ctrl+C while evaluating interrupts; Ctrl+C at prompt exits.");
     }
 
