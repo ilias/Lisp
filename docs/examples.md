@@ -63,6 +63,19 @@ Quotes prevent evaluation:
 (number? 42)            ; => #t
 ```
 
+### Quasiquotation
+
+Backquote builds a list template; comma evaluates one expression, and `,@`
+splices the elements of a list into the result:
+
+```scheme
+(let ((name 'Ada) (scores '(8 9 10)))
+  `(student ,name scores ,@scores))
+; => (student Ada scores 8 9 10)
+
+`(1 ,(+ 1 1) ,@(list 3 4)) ; => (1 2 3 4)
+```
+
 Characters use `#\name` or `#\x` syntax:
 
 ```scheme
@@ -280,6 +293,34 @@ Higher-order composition:
 (twice add1 10)         ; => 12
 ```
 
+### Local bindings and recursion
+
+`let` evaluates its initializers in the outer scope; `let*` makes each binding
+available to the next initializer. Use `letrec` for recursive local procedures.
+
+```scheme
+(let ((x 10))
+  (let ((x 2) (y x))
+    (list x y)))                    ; => (2 10)
+
+(let* ((x 2) (y (+ x 3)))
+  (* x y))                         ; => 10
+
+(letrec ((fact (lambda (n)
+                 (if (= n 0) 1 (* n (fact (- n 1)))))))
+  (fact 5))                         ; => 120
+```
+
+### Partial application
+
+`cut` and `cute` create procedures with `<>` marking arguments supplied later:
+
+```scheme
+(map (cut + <> 1) '(1 2 3))        ; => (2 3 4)
+((cut list 1 <> 3) 2)               ; => (1 2 3)
+(map (cute * <> 10) '(1 2 3))      ; => (10 20 30)
+```
+
 ### Lambda shorthand
 
 The backslash form is a compact lambda:
@@ -398,6 +439,21 @@ This returns `15`.
 ```
 
 This also returns `15`.
+
+### `while` and `until`
+
+```scheme
+(let ((i 0) (total 0))
+  (while (< i 5)
+    (set! total (+ total i))
+    (set! i (+ i 1)))
+  total)                            ; => 10
+
+(let ((i 0))
+  (until (= i 3)
+    (set! i (+ i 1)))
+  i)                                ; => 3
+```
 
 ### Infix arithmetic
 
@@ -571,6 +627,21 @@ Search and set operations:
 (memv 3 '(1 2 3 4))
 (union '(1 2 3) '(3 4 5))
 (intersection '(1 2 3) '(3 4 5))
+```
+
+### Set comprehensions
+
+`set-of` builds a list from generators, optional bindings, and predicates:
+
+```scheme
+(set-of x (x in '(1 2 3 4)) (even? x))
+; => (2 4)
+
+(set-of (list x y) (x in '(1 2 3)) (y is (* x x)))
+; => ((1 1) (2 4) (3 9))
+
+(set-of (list x y) (x in '(a b)) (y in '(1 2)))
+; => ((a 1) (a 2) (b 1) (b 2))
 ```
 
 ---
@@ -771,6 +842,16 @@ The same values can be bound with `let-values`:
 ; => 73
 ```
 
+`receive` provides another way to bind values:
+
+```scheme
+(receive (q r) (exact-integer-sqrt 17)
+  (list q r))                       ; => (4 1)
+
+(receive all (values 1 2 3)
+  all)                              ; => (1 2 3)
+```
+
 Integer square roots return quotient and remainder:
 
 ```scheme
@@ -871,6 +952,35 @@ expression before the interpreter executes it.
 
 ---
 
+## Modules and Libraries
+
+Define a library, then import selected exports under distinct names. Enter
+these as separate top-level forms, in order:
+
+```scheme
+(define-library (cookbook math)
+  (export cookbook-square cookbook-double)
+  (begin
+    (define (cookbook-square x) (* x x))
+    (define (cookbook-double x) (+ x x))))
+
+(import '(only (cookbook math) cookbook-square))
+(cookbook-square 5)                 ; => 25
+
+(import '(rename (only (cookbook math) cookbook-double)
+                 (cookbook-double double-it)))
+(double-it 7)                       ; => 14
+
+(import '(prefix (cookbook math) math:))
+(math:cookbook-square 6)            ; => 36
+```
+
+An import that conflicts with an existing binding raises an error; use `rename`
+or `prefix` to avoid collisions. See [module examples](reference.md#module-examples)
+for the legacy module API and additional import sets.
+
+---
+
 ## Exception Handling
 
 The `try` form evaluates an expression and, on failure, evaluates a fallback:
@@ -885,6 +995,28 @@ Raise a custom error:
 (try
   (error "invalid input" 42)
   'caught)
+```
+
+### Structured exceptions
+
+`guard` tests a raised value against clauses; `error` creates an error object
+whose message and irritants can be inspected:
+
+```scheme
+(guard (e ((error-object? e) (error-object-message e))
+          (else "unknown error"))
+  (error "bad value" 42))
+; => "bad value"
+
+(with-exception-handler
+  (lambda (e) (error-object-irritants e))
+  (lambda () (error "bad values" 1 2)))
+; => (1 2)
+
+(with-exception-handler
+  (lambda (e) e)
+  (lambda () (raise 'not-ready)))
+; => not-ready
 ```
 
 Throw and catch a tagged Scheme value:
@@ -928,6 +1060,29 @@ This exits immediately with `'found-three`.
 
 ---
 
+## Dynamic Parameters
+
+Parameters hold values that `parameterize` temporarily changes for the dynamic
+extent of its body. The previous value is restored even if the body raises an
+exception.
+
+```scheme
+(let ((indent (make-parameter 0)))
+  (list (indent)
+        (parameterize ((indent 4))
+          (list (indent)
+                (parameterize ((indent 8)) (indent))
+                (indent)))
+        (indent)))
+; => (0 (4 8 4) 0)
+
+(let ((indent (make-parameter 0)))
+  (try (parameterize ((indent 4)) (error "stop")) 'caught)
+  (indent))                         ; => 0
+```
+
+---
+
 ## Continuation Generators
 
 `make-generator` converts a continuation body into a zero-argument procedure:
@@ -946,6 +1101,44 @@ This exits immediately with `'found-three`.
 (countdown)             ; => 1
 (countdown)             ; => done
 ```
+
+---
+
+## Random Numbers and Unification
+
+Random integers are in the half-open interval `[0, n)`. Seed the generator
+when repeatable sequences are useful:
+
+```scheme
+(random-seed! 42)
+(random-integer 6)                  ; => an integer from 0 to 5
+(random-real)                       ; => a number from 0.0 up to, but not including, 1.0
+(random-choice '(rock paper scissors))
+(random-shuffle '(1 2 3 4))         ; => a permutation of the input
+```
+
+`unify` substitutes symbols in terms to make them match. It returns the unified
+term, or `"clash"` / `"cycle"` when unification fails:
+
+```scheme
+(unify '(f x (h)) '(f (h) y))      ; => (f (h) (h))
+(unify '(f x y) '(g x y))          ; => "clash"
+(unify '(f (g x) y) '(f y x))      ; => "cycle"
+```
+
+---
+
+## Evaluating Data
+
+`eval` evaluates a quoted expression or a string as code:
+
+```scheme
+(eval '(+ 1 2))                    ; => 3
+(eval "(+ 1 2)")                   ; => 3
+(eval `(list ,(+ 1 1) 3))          ; => (2 3)
+```
+
+Only evaluate code from trusted sources; `eval` executes it.
 
 ---
 
