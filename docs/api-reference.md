@@ -17,7 +17,7 @@ server-side resources.
 | `GET /api/docs/{name}` | Read an allowlisted Markdown guide as `text/plain`. Guide names match the Web UI documentation selector. |
 | `POST /api/session` | Find or create a session. Body: `{ "sessionId": "..." }`; a missing or expired ID creates a session. Returns `{ "sessionId": "..." }`. |
 | `POST /api/session/status` | Check a session. Body: `{ "sessionId": "..." }`; returns `{ "valid": false, "state": "expired" }` or `{ "valid": true, "state": "..." }`. |
-| `POST /api/eval` | Evaluate Scheme code or a REPL command. See [Evaluation](#evaluation). |
+| `POST /api/eval` | Evaluate Scheme code or a REPL command. See [Evaluation](#session-and-evaluation). |
 | `POST /api/stop` | Request cancellation of a specific running evaluation. |
 | `POST /api/reset` | Start a new interpreter session; returns its `sessionId`. |
 | `POST /api/debug` | Resume a paused evaluation or request a debugger action. |

@@ -5,7 +5,8 @@ param(
 	[ValidatePattern("^[a-z0-9][a-z0-9._/-]*$")]
 	[string]$WebContainerImage = "lisp-web",
 	[ValidatePattern("^[a-z0-9][a-z0-9._/-]*$")]
-	[string]$dockerRegistry = "iliasmavreas"
+	[string]$dockerRegistry = "iliasmavreas",
+	[switch]$GeneratePdf = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,12 +19,16 @@ $publishTargets = @("win-x64", "linux-x64", "osx-x64", "osx-arm64")
 # so NU1902 must be repeated here or the Lisp.csproj suppression is lost during publish.
 $publishCommonArguments = @("/p:NoWarn=IL3000%3BCS1591%3BNU1902")
 
-$pandocHeaderPath = Join-Path $env:TEMP "lisp-pandoc-dark-header.html"
-$pandocLinkFilterPath = Join-Path $env:TEMP "lisp-pandoc-link-filter.lua"
+$pandocTempId = [guid]::NewGuid().ToString("N")
+$pandocHeaderPath = Join-Path $env:TEMP "lisp-pandoc-dark-header-$pandocTempId.html"
+$pandocLinkFilterPath = Join-Path $env:TEMP "lisp-pandoc-link-filter-$pandocTempId.lua"
 
 try {
 	if (-not (Get-Command pandoc -ErrorAction SilentlyContinue)) {
 		throw "pandoc was not found in PATH. Install pandoc to enable Markdown to HTML conversion."
+	}
+	if ($GeneratePdf -and -not (Get-Command typst -ErrorAction SilentlyContinue)) {
+		throw "typst was not found in PATH. Install Typst to enable PDF generation."
 	}
 
 	@"
@@ -144,6 +149,16 @@ end
 		foreach ($mdFile in $markdownFiles) {
 			$htmlPath = [System.IO.Path]::ChangeExtension($mdFile.FullName, ".html")
 			pandoc $mdFile.FullName --standalone --include-in-header=$pandocHeaderPath --lua-filter=$pandocLinkFilterPath --output $htmlPath
+			if ($LASTEXITCODE -ne 0) {
+				throw "Pandoc failed to generate HTML for '$($mdFile.FullName)' (exit code $LASTEXITCODE)."
+			}
+			if ($GeneratePdf) {
+				$pdfPath = [System.IO.Path]::ChangeExtension($mdFile.FullName, ".pdf")
+				pandoc $mdFile.FullName --from=markdown+gfm_auto_identifiers --standalone --pdf-engine=typst --output $pdfPath
+				if ($LASTEXITCODE -ne 0) {
+					throw "Pandoc failed to generate PDF for '$($mdFile.FullName)' (exit code $LASTEXITCODE)."
+				}
+			}
 		}
 	}
 

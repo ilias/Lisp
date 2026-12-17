@@ -264,6 +264,22 @@ Then open `http://localhost:8080`.
 
 `publish.ps1` also builds the `lisp-web` container image alongside the CLI's `lisp` image (skip both with `-SkipContainer`, or override names with `-ContainerImage`/`-WebContainerImage`).
 
+Publishing requires [Pandoc](https://pandoc.org/installing.html) and
+[Typst](https://github.com/typst/typst#installation) in `PATH`. By default, it
+generates HTML and PDF copies of the Markdown documentation in each platform's
+publish directory:
+
+```powershell
+.\publish.ps1 -SkipContainer
+```
+
+Omit `-SkipContainer` to include the container builds and pushes. To skip PDF
+generation (and the Typst requirement), use `-GeneratePdf:$false`:
+
+```powershell
+.\publish.ps1 -SkipContainer -GeneratePdf:$false
+```
+
 > **Security note:** the interpreter exposes full .NET interop (`call`, `call-static`, `new`, reflection) from Scheme code, so evaluating untrusted input is inherently a code-execution surface. `Lisp.Web` uses the `core` primitive profile to reduce built-in capabilities, but it is not a hard sandbox. Only expose it on a trusted network, and run it in a container with no unnecessary capabilities, mounts, or network access if you expose it publicly.
 
 ## Common CLI Workflows
