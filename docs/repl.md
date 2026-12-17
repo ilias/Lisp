@@ -9,7 +9,16 @@ For complete REPL behavior and examples, see [reference.md#repl-guide](reference
 dotnet run
 ```
 
-The prompt is `lisp>`. Multi-line entries show `...` until parentheses balance.
+The prompt is `lisp>`. Press Enter to submit a complete expression. For an
+incomplete expression, Enter adds an indented continuation line marked `...`.
+Up and Down move between input lines; at the first or last line they navigate
+history. Home and End move within the current line. To submit after editing an
+earlier line, move to the end of the last line and press Enter.
+
+Ctrl+Z undoes an edit and Ctrl+Y redoes it. Pasted text is inserted as one
+undoable edit. On terminals that support bracketed paste, multiline paste stays
+in the editor until you press Enter. On other terminals, press F2, paste the
+text, and press F2 again before reviewing and submitting it.
 
 In an interactive terminal, press Tab after a symbol prefix to complete a
 unique match. If there are multiple matches, press Tab twice to list them, then
@@ -18,16 +27,17 @@ typing another key closes it and continues editing. Completion includes current
 session bindings, macros, special forms, REPL commands, and paths after `:load`.
 Paths are entered without quotes, including paths containing spaces.
 
+The current procedure's signature is shown below the input when available.
 Press F1 to show documentation for the symbol at the cursor. Press Ctrl+R to
 search history, type a search term, and press Ctrl+R again for an older match.
 Enter places the match in the input for editing; Escape cancels the search.
 
 Continuation lines are indented according to their open delimiters, except inside
-strings and block comments. Matching delimiters in the editable line are
+strings and block comments. Matching delimiters across input lines are
 highlighted when the cursor is next to one; `--no-color` disables highlighting.
-For a match on an earlier continuation line, only the editable delimiter is
-highlighted. Redirected input remains line-oriented and does not use these
-interactive features.
+Long inputs scroll within the terminal, and the editor redraws after a resize.
+Redirected input remains line-oriented and does not use these interactive
+features.
 
 ## REPL Commands
 

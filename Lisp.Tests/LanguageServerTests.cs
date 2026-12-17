@@ -180,6 +180,123 @@ public sealed class LanguageServerTests
         Assert.Equal(4, ReplSyntax.Indentation("(let ((x 1))\n  (display x\n"));
     }
 
+    [Fact]
+    public void ReplMultilineNavigationAndUndoRedoPreserveTextElements()
+    {
+        var editor = new ReplLineEditor([], (_, _) => (0, []));
+        editor.InsertText("(first\n  \U0001F600e\u0301)");
+        editor.HandleKey(Special(ConsoleKey.LeftArrow));
+        editor.HandleKey(Special(ConsoleKey.Backspace));
+        Assert.Equal("(first\n  \U0001F600)", editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Z));
+        Assert.Equal("(first\n  \U0001F600e\u0301)", editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Y));
+        Assert.Equal("(first\n  \U0001F600)", editor.Text);
+        editor.HandleKey(Special(ConsoleKey.UpArrow));
+        Assert.Equal(3, editor.Cursor);
+        editor.HandleKey(Special(ConsoleKey.DownArrow));
+        Assert.Equal(editor.Text.Length - 1, editor.Cursor);
+    }
+
+    [Fact]
+    public void ReplUndoRestoresPastedInputAndClearsRedoAfterNewEdit()
+    {
+        var editor = new ReplLineEditor([], (_, _) => (0, []));
+        editor.InsertText("(+ 1 2)\n(+ 3 4)");
+        editor.HandleKey(Control(ConsoleKey.Z));
+        Assert.Equal("", editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Y));
+        Assert.Equal("(+ 1 2)\n(+ 3 4)", editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Z));
+        editor.InsertText("x");
+        editor.HandleKey(Control(ConsoleKey.Y));
+        Assert.Equal("x", editor.Text);
+    }
+
+    [Fact]
+    public void ReplUndoDoesNotLeaveHalfOfATypedSurrogatePair()
+    {
+        var editor = new ReplLineEditor([], (_, _) => (0, []));
+        editor.HandleKey(Key('\ud83d'));
+        editor.HandleKey(Key('\ude00'));
+        Assert.Equal("\U0001F600", editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Z));
+        Assert.Empty(editor.Text);
+        editor.HandleKey(Control(ConsoleKey.Y));
+        Assert.Equal("\U0001F600", editor.Text);
+    }
+
+    [Fact]
+    public void ReplLayoutMeasuresUnicodeAndHighlightsAcrossLines()
+    {
+        const string input = "(\u4e2d\U0001F600e\u0301\nx)";
+        var layout = ReplLayout.Create(input, input.Length, null, 20, 6);
+        Assert.Equal((1, 9), layout.Caret);
+        Assert.Contains(layout.Rows[0].Segments, segment => segment.Text == "(" && segment.Color == ConsoleColor.Cyan);
+        Assert.Contains(layout.Rows[1].Segments, segment => segment.Text == ")" && segment.Color == ConsoleColor.Cyan);
+
+        var wrapped = ReplLayout.Create("abcdefghij", 10, null, 10, 0);
+        Assert.Equal((1, 1), wrapped.End);
+        var tabbed = ReplLayout.Create("X\tY", 3, null, 20, 0);
+        Assert.Equal((0, 9), tabbed.End);
+        var control = ReplLayout.Create("\u001b", 1, null, 20, 0);
+        Assert.Equal("^[", Assert.Single(control.Rows[0].Segments).Text);
+    }
+
+    [Fact]
+    public void ReplCompletesAndShowsSignaturesAcrossMultipleLines()
+    {
+        var host = CreateHost();
+        host.Eval("(define (repl-signature-example value other) value)");
+        var completion = new ReplCompletion(host);
+        const string input = "(begin\n  (repl-signature-exa";
+        var matches = completion.Find("", input, input.Length);
+        Assert.Equal(input.LastIndexOf("repl", StringComparison.Ordinal), matches.Start);
+        Assert.Contains("repl-signature-example", matches.Matches);
+
+        const string call = "(begin\n  (repl-signature-example 1 ";
+        Assert.Contains("value", completion.Signature("", call, call.Length));
+        Assert.Contains("car", completion.Signature("", "(car ", 5));
+        Assert.Null(completion.Signature("", "(car \"unclosed", 14));
+        Assert.Null(completion.Signature("", "(car ; comment", 14));
+        Assert.Null(completion.Signature("", "'(car ", 6));
+    }
+
+    [Fact]
+    public void ReplBracketedPastePreservesMultilineInputAndFollowingKeys()
+    {
+        var keys = new Queue<ConsoleKeyInfo>(
+            "\u001b[200~(+ 1 2)\r\n(+ 3 4)\u001b[201~".Select(PasteKey).Append(Special(ConsoleKey.Enter)));
+        var paste = new ReplPasteInput(() => keys.Dequeue(), () => keys.Count > 0);
+        Assert.True(paste.IsStart(paste.ReadKey()));
+        var result = paste.ReadPaste(false);
+        Assert.Equal("(+ 1 2)\n(+ 3 4)", result.Text);
+        Assert.False(result.UnsupportedInput);
+        Assert.Equal(ConsoleKey.Enter, paste.ReadKey().Key);
+    }
+
+    [Fact]
+    public void ReplPastePreservesFailedMarkerInputAndReportsUnsupportedKeys()
+    {
+        var keys = new Queue<ConsoleKeyInfo>("\u001b[20x".Select(PasteKey));
+        var paste = new ReplPasteInput(() => keys.Dequeue(), () => keys.Count > 0);
+        Assert.False(paste.IsStart(paste.ReadKey()));
+        Assert.Equal("[20x", new string(Enumerable.Range(0, 4).Select(_ => paste.ReadKey().KeyChar).ToArray()));
+
+        keys = new Queue<ConsoleKeyInfo>([PasteKey('x'), Special(ConsoleKey.LeftArrow), Special(ConsoleKey.F2)]);
+        paste = new ReplPasteInput(() => keys.Dequeue(), () => keys.Count > 0);
+        var result = paste.ReadPaste(true);
+        Assert.Equal("x", result.Text);
+        Assert.True(result.UnsupportedInput);
+    }
+
+    private static ConsoleKeyInfo PasteKey(char ch) =>
+        new(ch, ch switch { '\u001b' => ConsoleKey.Escape, '\r' or '\n' => ConsoleKey.Enter, '\t' => ConsoleKey.Tab, _ => ConsoleKey.A },
+            false, false, false);
+
+    private static ConsoleKeyInfo Control(ConsoleKey key) =>
+        new('\0', key, false, false, true);
+
     private static ConsoleKeyInfo Special(ConsoleKey key) =>
         new('\0', key, false, false, false);
 

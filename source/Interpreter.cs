@@ -205,6 +205,19 @@ public static class Interpreter
 
     private static string? ReadSubmission(InterpreterRuntime runtime, ReplCompletion completion)
     {
+        if (IsInteractive && !Console.IsOutputRedirected)
+        {
+            string? input = ReplLineEditor.Read("lisp> ", ReadLine.GetHistory(), completion, "", text => ParenDepth(text) > 0);
+            if (input is null) return null;
+            if (!string.IsNullOrWhiteSpace(input))
+            {
+                string trimmed = input.Trim();
+                ReadLine.AddHistory(trimmed);
+                runtime.AddSessionHistory(trimmed);
+            }
+            return input;
+        }
+
         string? firstLine = ReadPromptLine("lisp> ", completion, "");
         if (firstLine == null) return null;
         if (string.IsNullOrWhiteSpace(firstLine)) return string.Empty;
@@ -252,9 +265,15 @@ public static class Interpreter
         runtime.EnsureCancelHandlerRegistered();
         runtime.LoadPersistentHistory(IsInteractive, line => ReadLine.AddHistory(line));
         var completion = new ReplCompletion(host);
-        host.PrintReplCommandHelp();
+        Encoding? previousEncoding = null;
+        if (OperatingSystem.IsWindows() && IsInteractive && !Console.IsOutputRedirected)
+        {
+            previousEncoding = Console.OutputEncoding;
+            Console.OutputEncoding = new UTF8Encoding(false);
+        }
         try
         {
+            host.PrintReplCommandHelp();
             while (!runtime.EndProgram && !host.Program.Context.EndProgram)
             {
                 try
@@ -278,6 +297,7 @@ public static class Interpreter
         finally
         {
             runtime.FlushPersistentHistory(IsInteractive);
+            if (previousEncoding is not null) Console.OutputEncoding = previousEncoding;
         }
     }
 

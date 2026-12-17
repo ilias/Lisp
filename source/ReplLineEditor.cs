@@ -1,5 +1,7 @@
 namespace Lisp;
 
+internal sealed class ReplPromptCancelledException : Exception;
+
 internal sealed class ReplCompletion(InterpreterHost host)
 {
     private const string Uri = "repl:completion";
@@ -34,13 +36,13 @@ internal sealed class ReplCompletion(InterpreterHost host)
         }
 
         string document = precedingLines + text;
-        int line = precedingLines.Count(ch => ch == '\n');
+        var (line, character) = Position(precedingLines, text, cursor);
         _service.Open(Uri, 1, document);
-        var matches = _service.Complete(Uri, line, cursor, int.MaxValue);
+        var matches = _service.Complete(Uri, line, character, int.MaxValue);
         if (matches.Count == 0)
             return (cursor, []);
 
-        int start = matches[0].TextEdit.Range.Start.Character;
+        int start = cursor - (character - matches[0].TextEdit.Range.Start.Character);
         return start == cursor
             ? (cursor, [])
             : (start, matches.Select(item => item.Label).ToArray());
@@ -49,14 +51,35 @@ internal sealed class ReplCompletion(InterpreterHost host)
     internal string Documentation(string precedingLines, string text, int cursor)
     {
         _service.Open(Uri, 1, precedingLines + text);
-        int line = precedingLines.Count(ch => ch == '\n');
-        var hover = _service.Hover(Uri, line, cursor);
+        var (line, character) = Position(precedingLines, text, cursor);
+        var hover = _service.Hover(Uri, line, character);
         if (hover is null)
             return "No documentation for the symbol at the cursor.";
         return hover.Contents.Value.Replace("```scheme", "", StringComparison.Ordinal)
             .Replace("```", "", StringComparison.Ordinal)
             .Replace("**", "", StringComparison.Ordinal)
             .Replace("`", "", StringComparison.Ordinal).Trim();
+    }
+
+    internal string? Signature(string precedingLines, string text, int cursor)
+    {
+        string document = precedingLines + text;
+        var target = ReplSyntax.ActiveProcedure(document, precedingLines.Length + cursor);
+        if (target is null) return null;
+        _service.Open(Uri, 1, document);
+        var (line, character) = Position("", document, target.Value.End);
+        var match = _service.Complete(Uri, line, character, int.MaxValue)
+            .FirstOrDefault(item => item.Kind == 3 && item.Label == target.Value.Name);
+        if (match?.Detail is not { Length: > 0 } detail || detail == "Primitive") return null;
+        return detail.Split('\n')[0].TrimEnd('\r');
+    }
+
+    private static (int Line, int Character) Position(string precedingLines, string text, int cursor)
+    {
+        string prefix = precedingLines + text[..cursor];
+        int line = prefix.Count(ch => ch == '\n');
+        int lastNewline = prefix.LastIndexOf('\n');
+        return (line, prefix.Length - lastNewline - 1);
     }
 
     private static string[] CompletePath(string prefix)
@@ -90,9 +113,13 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
     private string _pendingInput = "";
     private bool _previousWasTab;
     private int _completionStart;
+    private bool _pendingSurrogate;
+    private readonly Stack<(string Text, int Cursor)> _undo = new();
+    private readonly Stack<(string Text, int Cursor)> _redo = new();
 
     internal string[] HandleKey(ConsoleKeyInfo key)
     {
+        if (!char.IsLowSurrogate(key.KeyChar)) _pendingSurrogate = false;
         bool tab = key.Key == ConsoleKey.Tab && key.Modifiers == 0;
         bool secondTab = tab && _previousWasTab;
         _previousWasTab = tab;
@@ -102,8 +129,8 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
             _completionStart = start;
             if (matches.Length == 1 && !secondTab)
             {
-                Text = Text[..start] + matches[0] + Text[Cursor..];
-                Cursor = start + matches[0].Length;
+                _completionStart = start;
+                AcceptCompletion(matches[0]);
                 _previousWasTab = false;
             }
             return secondTab && matches.Length > 0 ? matches : [];
@@ -114,46 +141,47 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
         {
             case ConsoleKey.LeftArrow:
             case ConsoleKey.B when control:
-                Cursor = Math.Max(0, Cursor - 1);
+                Cursor = PreviousTextElement(Cursor);
                 break;
             case ConsoleKey.RightArrow:
             case ConsoleKey.F when control:
-                Cursor = Math.Min(Text.Length, Cursor + 1);
+                Cursor = NextTextElement(Cursor);
                 break;
             case ConsoleKey.Home:
             case ConsoleKey.A when control:
-                Cursor = 0;
+                Cursor = LineStart(Cursor);
                 break;
             case ConsoleKey.End:
             case ConsoleKey.E when control:
-                Cursor = Text.Length;
+                Cursor = LineEnd(Cursor);
                 break;
             case ConsoleKey.Backspace:
             case ConsoleKey.H when control:
-                if (Cursor > 0) Remove(Cursor - 1, 1);
+                if (Cursor > 0) { int previous = PreviousTextElement(Cursor); Remove(previous, Cursor - previous); }
                 break;
             case ConsoleKey.Delete:
             case ConsoleKey.D when control:
-                if (Cursor < Text.Length) Remove(Cursor, 1);
+                if (Cursor < Text.Length) Remove(Cursor, NextTextElement(Cursor) - Cursor);
                 break;
             case ConsoleKey.U when control:
-                Remove(0, Cursor);
+                int lineStart = LineStart(Cursor);
+                Remove(lineStart, Cursor - lineStart);
                 break;
             case ConsoleKey.K when control:
-                Remove(Cursor, Text.Length - Cursor);
+                Remove(Cursor, LineEnd(Cursor) - Cursor);
                 break;
             case ConsoleKey.W when control:
                 int start = Cursor;
-                while (start > 0 && Text[start - 1] != ' ') start--;
+                while (start > 0 && !char.IsWhiteSpace(Text[start - 1])) start--;
                 Remove(start, Cursor - start);
                 break;
             case ConsoleKey.L when control:
             case ConsoleKey.Escape:
-                Text = "";
-                Cursor = 0;
+                if (Text.Length > 0) { SaveUndo(); Text = ""; Cursor = 0; }
                 break;
             case ConsoleKey.UpArrow:
             case ConsoleKey.P when control:
+                if (!control && MoveVertical(-1)) break;
                 if (_historyIndex > 0)
                 {
                     if (_historyIndex == history.Count) _pendingInput = Text;
@@ -162,6 +190,7 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
                 break;
             case ConsoleKey.DownArrow:
             case ConsoleKey.N when control:
+                if (!control && MoveVertical(1)) break;
                 if (_historyIndex < history.Count)
                 {
                     _historyIndex++;
@@ -171,19 +200,26 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
             case ConsoleKey.T when control:
                 if (Cursor > 0 && Text.Length > 1)
                 {
-                    int right = Math.Min(Cursor, Text.Length - 1);
-                    var chars = Text.ToCharArray();
-                    (chars[right - 1], chars[right]) = (chars[right], chars[right - 1]);
-                    Text = new string(chars);
-                    Cursor = right + 1;
+                    int right = Cursor == Text.Length ? PreviousTextElement(Cursor) : Cursor;
+                    int left = PreviousTextElement(right);
+                    if (left < right)
+                    {
+                        int end = NextTextElement(right);
+                        SaveUndo();
+                        Text = Text[..left] + Text[right..end] + Text[left..right] + Text[end..];
+                        Cursor = end;
+                    }
                 }
+                break;
+            case ConsoleKey.Z when control:
+                Restore(_undo, _redo);
+                break;
+            case ConsoleKey.Y when control:
+                Restore(_redo, _undo);
                 break;
             default:
                 if (!control && (key.Modifiers & ConsoleModifiers.Alt) == 0 && !char.IsControl(key.KeyChar))
-                {
-                    Text = Text.Insert(Cursor, key.KeyChar.ToString());
-                    Cursor++;
-                }
+                    InsertText(key.KeyChar.ToString());
                 break;
         }
         return [];
@@ -191,48 +227,191 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
 
     private void Remove(int start, int count)
     {
+        if (count == 0) return;
+        _pendingSurrogate = false;
+        SaveUndo();
         Text = Text.Remove(start, count);
         Cursor = start;
     }
 
     internal void SetText(string text)
     {
+        _pendingSurrogate = false;
+        if (Text != text) SaveUndo();
         Text = text;
         Cursor = text.Length;
     }
 
+    internal void InsertText(string text)
+    {
+        if (text.Length == 0) return;
+        bool completesSurrogate = _pendingSurrogate && text.Length == 1 && char.IsLowSurrogate(text[0]) &&
+            Cursor > 0 && char.IsHighSurrogate(Text[Cursor - 1]);
+        if (!completesSurrogate) SaveUndo();
+        _pendingSurrogate = text.Length == 1 && char.IsHighSurrogate(text[0]);
+        Text = Text.Insert(Cursor, text);
+        Cursor += text.Length;
+        _previousWasTab = false;
+    }
+
     internal void AcceptCompletion(string match)
     {
+        _pendingSurrogate = false;
+        if (Text[_completionStart..Cursor] != match) SaveUndo();
         Text = Text[.._completionStart] + match + Text[Cursor..];
         Cursor = _completionStart + match.Length;
         _previousWasTab = false;
     }
 
-    internal static string Read(string prompt, IReadOnlyList<string> history, ReplCompletion completion, string precedingLines)
+    private void SaveUndo()
+    {
+        _undo.Push((Text, Cursor));
+        _redo.Clear();
+    }
+
+    private void Restore(Stack<(string Text, int Cursor)> source, Stack<(string Text, int Cursor)> destination)
+    {
+        if (!source.TryPop(out var previous)) return;
+        destination.Push((Text, Cursor));
+        (Text, Cursor) = previous;
+    }
+
+    private int PreviousTextElement(int index)
+    {
+        if (index == 0) return 0;
+        var starts = System.Globalization.StringInfo.ParseCombiningCharacters(Text);
+        for (int i = starts.Length - 1; i >= 0; i--)
+            if (starts[i] < index) return starts[i];
+        return 0;
+    }
+
+    private int NextTextElement(int index)
+    {
+        if (index >= Text.Length) return Text.Length;
+        var starts = System.Globalization.StringInfo.ParseCombiningCharacters(Text);
+        foreach (int start in starts)
+            if (start > index) return start;
+        return Text.Length;
+    }
+
+    private int LineStart(int index) => index == 0 ? 0 : Text.LastIndexOf('\n', index - 1) + 1;
+    private int LineEnd(int index)
+    {
+        int end = Text.IndexOf('\n', index);
+        return end < 0 ? Text.Length : end;
+    }
+
+    private bool MoveVertical(int direction)
+    {
+        int start = LineStart(Cursor);
+        int end = LineEnd(Cursor);
+        if ((direction < 0 && start == 0) || (direction > 0 && end == Text.Length)) return false;
+        int targetStart = direction < 0 ? LineStart(start - 1) : end + 1;
+        int targetEnd = LineEnd(targetStart);
+        int column = 0;
+        for (int position = start; position < Cursor; position = NextTextElement(position)) column++;
+        int target = targetStart;
+        while (column-- > 0 && target < targetEnd) target = NextTextElement(target);
+        Cursor = target;
+        return true;
+    }
+
+    internal static string? Read(string prompt, IReadOnlyList<string> history, ReplCompletion completion, string precedingLines, Func<string, bool>? needsMore = null)
+    {
+        bool bracketedPaste = (OperatingSystem.IsWindows()
+            ? Environment.GetEnvironmentVariable("WT_SESSION") is not null
+            : Environment.GetEnvironmentVariable("TERM") is { } term && term != "dumb");
+        bool previousControlMode = Console.TreatControlCAsInput;
+        Console.TreatControlCAsInput = true;
+        try
+        {
+            if (bracketedPaste) Console.Write("\u001b[?2004h");
+            return ReadCore(prompt, history, completion, precedingLines, needsMore);
+        }
+        catch (ReplPromptCancelledException)
+        {
+            Console.WriteLine("^C");
+            return null;
+        }
+        finally
+        {
+            try
+            {
+                if (bracketedPaste) Console.Write("\u001b[?2004l");
+            }
+            finally
+            {
+                Console.TreatControlCAsInput = previousControlMode;
+            }
+        }
+    }
+
+    internal static ConsoleKeyInfo ReadConsoleKey()
+    {
+        var key = Console.ReadKey(true);
+        if (key.Key == ConsoleKey.C && (key.Modifiers & ConsoleModifiers.Control) != 0)
+            throw new ReplPromptCancelledException();
+        return key;
+    }
+
+    private static string ReadCore(string prompt, IReadOnlyList<string> history, ReplCompletion completion, string precedingLines, Func<string, bool>? needsMore)
     {
         var editor = new ReplLineEditor(history, (text, cursor) => completion.Find(precedingLines, text, cursor));
+        var pasteInput = new ReplPasteInput();
         if (precedingLines.Length > 0)
             editor.SetText(new string(' ', ReplSyntax.Indentation(precedingLines)));
-        Console.Write(prompt);
-        var origin = Console.GetCursorPosition();
-        int oldEnd = origin.Top * Console.BufferWidth + origin.Left;
-        Redraw(editor, precedingLines, ref origin, ref oldEnd);
+        var screen = new ReplScreen(prompt);
+        screen.StartPrompt();
+        void Render(bool showHint = true, bool moveToEnd = false) =>
+            screen.Render(editor, showHint ? completion.Signature(precedingLines, editor.Text, editor.Cursor) : null, moveToEnd);
+        Render();
 
         ConsoleKeyInfo? pendingKey = null;
         while (true)
         {
-            var key = pendingKey ?? Console.ReadKey(true);
+            var key = pendingKey ?? pasteInput.ReadKey();
             pendingKey = null;
+            if (key.Key == ConsoleKey.F2 || pasteInput.IsStart(key))
+            {
+                bool manual = key.Key == ConsoleKey.F2;
+                if (manual)
+                {
+                    Render(false, true);
+                    Console.WriteLine();
+                    Console.WriteLine("Paste mode: paste text, then press F2 to finish.");
+                }
+                var (pasted, unsupportedInput) = pasteInput.ReadPaste(manual);
+                editor.InsertText(pasted);
+                if (manual || unsupportedInput)
+                {
+                    if (!manual)
+                    {
+                        Render(false, true);
+                        Console.WriteLine();
+                    }
+                    if (unsupportedInput)
+                        Console.WriteLine("Paste contained unsupported terminal keys; review the input before submitting.");
+                    screen.StartPrompt();
+                }
+                Render();
+                continue;
+            }
             if (key.Key == ConsoleKey.Enter)
             {
-                MoveToEnd(editor, origin);
+                if (editor.Cursor < editor.Text.Length || (needsMore?.Invoke(editor.Text) ?? false))
+                {
+                    editor.InsertText("\n" + new string(' ', ReplSyntax.Indentation(precedingLines + editor.Text[..editor.Cursor])));
+                    Render();
+                    continue;
+                }
+                Render(false, true);
                 Console.WriteLine();
                 return editor.Text;
             }
 
             if (key.Key == ConsoleKey.F1 || (key.Key == ConsoleKey.R && key.Modifiers == ConsoleModifiers.Control))
             {
-                MoveToEnd(editor, origin);
+                Render(false, true);
                 Console.WriteLine();
                 if (key.Key == ConsoleKey.F1)
                     Console.WriteLine(completion.Documentation(precedingLines, editor.Text, editor.Cursor));
@@ -241,9 +420,7 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
                     var selected = ReadHistorySearch(history);
                     if (selected is not null) editor.SetText(selected);
                 }
-                Console.Write(prompt);
-                origin = Console.GetCursorPosition();
-                oldEnd = origin.Top * Console.BufferWidth + origin.Left;
+                screen.StartPrompt();
             }
             else
             {
@@ -252,28 +429,24 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
                     var matches = editor.HandleKey(key);
                     if (matches.Length > 0)
                     {
-                        MoveToEnd(editor, origin);
+                        Render(false, true);
                         Console.WriteLine();
                         Console.WriteLine(string.Join("  ", matches));
                         var (selected, forwarded) = ReadCompletionMenu(matches);
                         if (selected is not null) editor.AcceptCompletion(selected);
                         pendingKey = forwarded;
-                        Console.Write(prompt);
-                        origin = Console.GetCursorPosition();
-                        oldEnd = origin.Top * Console.BufferWidth + origin.Left;
+                        screen.StartPrompt();
                     }
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                 {
-                    MoveToEnd(editor, origin);
+                    Render(false, true);
                     Console.WriteLine();
                     Console.WriteLine($"Completion error: {exception.Message}");
-                    Console.Write(prompt);
-                    origin = Console.GetCursorPosition();
-                    oldEnd = origin.Top * Console.BufferWidth + origin.Left;
+                    screen.StartPrompt();
                 }
             }
-            Redraw(editor, precedingLines, ref origin, ref oldEnd);
+            Render();
         }
     }
 
@@ -283,7 +456,7 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
         while (true)
         {
             WriteStatus($"[{menu.Index + 1}/{menu.Count}] {menu.Selected} (Up/Down, Enter, Esc)");
-            var key = Console.ReadKey(true);
+            var key = ReadConsoleKey();
             switch (menu.HandleKey(key))
             {
                 case ReplMenuAction.Accept:
@@ -307,7 +480,7 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
         {
             string match = search.Match?.Replace('\r', ' ').Replace('\n', ' ') ?? "(no match)";
             WriteStatus($"(reverse search) {search.Query}: {match}");
-            var key = Console.ReadKey(true);
+            var key = ReadConsoleKey();
             if (key.Key == ConsoleKey.Enter)
             {
                 Console.WriteLine();
@@ -335,69 +508,4 @@ internal sealed class ReplLineEditor(IReadOnlyList<string> history, Func<string,
         Console.Write(text.PadRight(width));
     }
 
-    private static void MoveToEnd(ReplLineEditor editor, (int Left, int Top) origin)
-    {
-        int width = Console.BufferWidth;
-        int end = PositionAfter(origin, editor.Text, editor.Text.Length, width);
-        Console.SetCursorPosition(end % width, end / width);
-    }
-
-    private static void Redraw(ReplLineEditor editor, string precedingLines, ref (int Left, int Top) origin, ref int oldEnd)
-    {
-        int width = Console.BufferWidth;
-        Console.SetCursorPosition(origin.Left, origin.Top);
-        WriteWithMatchingParens(precedingLines, editor.Text, editor.Cursor);
-        var actualEnd = Console.GetCursorPosition();
-        int expectedEnd = PositionAfter(origin, editor.Text, editor.Text.Length, width);
-        int scroll = Math.Max(0, expectedEnd / width - actualEnd.Top);
-        origin.Top -= scroll;
-        oldEnd -= scroll * width;
-        int end = actualEnd.Top * width + actualEnd.Left;
-        if (oldEnd > end)
-        {
-            Console.Write(new string(' ', oldEnd - end));
-            var clearedEnd = Console.GetCursorPosition();
-            int clearScroll = Math.Max(0, oldEnd / width - clearedEnd.Top);
-            origin.Top -= clearScroll;
-            end -= clearScroll * width;
-        }
-        oldEnd = end;
-        int cursor = PositionAfter(origin, editor.Text, editor.Cursor, width);
-        Console.SetCursorPosition(cursor % width, cursor / width);
-    }
-
-    private static void WriteWithMatchingParens(string precedingLines, string text, int cursor)
-    {
-        var pair = ReplSyntax.MatchingPair(precedingLines + text, precedingLines.Length + cursor);
-        if (pair is null || ConsoleOutput.NoColor)
-        {
-            Console.Write(text);
-            return;
-        }
-
-        int first = pair.Value.First - precedingLines.Length;
-        int second = pair.Value.Second - precedingLines.Length;
-        var segments = new List<ConsoleOutput.Segment>();
-        int start = 0;
-        foreach (int index in new[] { first, second }.Where(index => index >= 0 && index < text.Length).Order())
-        {
-            if (index > start) segments.Add(new ConsoleOutput.Segment(text[start..index]));
-            segments.Add(new ConsoleOutput.Segment(text[index].ToString(), ConsoleColor.Cyan));
-            start = index + 1;
-        }
-        if (start < text.Length) segments.Add(new ConsoleOutput.Segment(text[start..]));
-        ConsoleOutput.WriteSegments(segments);
-    }
-
-    private static int PositionAfter((int Left, int Top) origin, string text, int length, int width)
-    {
-        int position = origin.Top * width + origin.Left;
-        for (int i = 0; i < length; i++)
-        {
-            if (text[i] == '\r') continue;
-            if (text[i] == '\n') position = (position / width + 1) * width;
-            else position++;
-        }
-        return position;
-    }
 }
