@@ -293,6 +293,18 @@ Higher-order composition:
 (twice add1 10)         ; => 12
 ```
 
+Function combinators combine existing procedures:
+
+```scheme
+((compose (lambda (x) (* x x))
+          (lambda (x) (+ x 1)))
+ 4)
+; => 25
+
+(filter (negate even?) '(1 2 3 4 5))
+; => (1 3 5)
+```
+
 Dispatch on argument count with `case-lambda`:
 
 ```scheme
@@ -684,6 +696,40 @@ Search and set operations:
 ; => ((a 1) (a 2) (b 1) (b 2))
 ```
 
+### Useful list transformations
+
+Combine filtering and mapping in one pass:
+
+```scheme
+(filter-map
+  (lambda (x)
+    (if (even? x) (* x x) #f))
+  '(1 2 3 4 5))
+; => (4 16)
+```
+
+Find a position, remove all duplicate values, or zip multiple lists:
+
+```scheme
+(list-index even? '(1 3 4 5))           ; => 2
+(delete-duplicates '(a b a c b))        ; => (a b c)
+(zip '(Ada Bob Cy) '(31 27 40))
+; => ((Ada 31) (Bob 27) (Cy 40))
+```
+
+SRFI-1 set operations compare lists according to a caller-supplied predicate:
+
+```scheme
+(lset-union equal? '(1 2 3) '(3 4 5))
+; => (1 2 3 4 5)
+
+(lset-intersection equal? '(1 2 3) '(2 3 4))
+; => (2 3)
+
+(lset-difference equal? '(1 2 3) '(2 3))
+; => (1)
+```
+
 ---
 
 ## Strings
@@ -951,7 +997,29 @@ Memoizing closure example:
               (set! value (thunk))
               (set! ready #t)))
         value))))
+
+Memoized promises can also represent an infinite stream:
+
+```scheme
+(define naturals
+  (let next ((n 1))
+    (delay (cons n (next (+ n 1))))))
+
+(car (force naturals))
+; => 1
+
+(let ((second (cdr (force naturals))))
+  (car (force second)))
+; => 2
+
+(let* ((second (cdr (force naturals)))
+       (third (cdr (force second))))
+  (car (force third)))
+; => 3
 ```
+
+The stream is produced one element at a time; later elements are not evaluated
+until `cdr` and `force` reach them.
 
 ---
 
@@ -1516,6 +1584,34 @@ Set breakpoints at the REPL:
   (count-items '(red blue red green blue red)))
 ```
 
+### Expression evaluator
+
+This small interpreter evaluates arithmetic expressions containing symbols
+looked up in an environment:
+
+```scheme
+(define (eval-simple expr env)
+  (cond
+    ((number? expr) expr)
+    ((symbol? expr)
+     (cdr (assoc expr env)))
+    ((pair? expr)
+     (case (car expr)
+       ((+) (apply + (map (lambda (e) (eval-simple e env)) (cdr expr))))
+       ((*) (apply * (map (lambda (e) (eval-simple e env)) (cdr expr))))
+       ((-) (apply - (map (lambda (e) (eval-simple e env)) (cdr expr))))
+       ((/) (apply / (map (lambda (e) (eval-simple e env)) (cdr expr))))
+       (else (error "unknown operator" (car expr)))))
+    (else (error "invalid expression" expr))))
+
+(eval-simple '(* (+ x 2) y)
+             '((x . 10) (y . 5)))
+; => 60
+```
+
+Only a few operators are implemented, but the same pattern can evaluate
+conditionals, variables, procedure calls, or a complete abstract syntax tree.
+
 ---
 
 ## Example Matrix and Coverage
@@ -1524,6 +1620,8 @@ Set breakpoints at the REPL:
 | --- | --- | --- | --- |
 | Arithmetic and numeric tower | `(+ 1/3 1/6)`, `(expt 2 100)` | `source/Numeric.cs`, `lib/numbers.ss` | `Arithmetic`, `BigInteger / Numeric Tower`, `rational numbers`, `complex numbers` |
 | Lists and dotted pairs | `(cdr '(a b . c))` | `source/CoreTypes.cs`, `lib/pairs.ss` | `Lists`, `dotted pairs`, `list? edge cases` |
+| Function combinators | `(compose f g)`, `(negate pred)` | `lib/pairs.ss` | `identity/compose/negate` |
+| Lazy streams | `(car (force (cdr (force naturals))))` | `lib/continuations.ss` | `Lazy and stateful`, `Delay and force` |
 | Macros | `(define-syntax when ...)` | `source/Macro.cs`, `source/Expressions.cs`, `lib/macros.ss` | `Macros`, `define-syntax / syntax-rules`, `let-syntax / letrec-syntax` |
 | Modules | `(import '(rename math-utils (square sqr)))` | `source/Expressions.cs`, `source/Prim.cs` | `Module system` |
 | Continuations | `(call/cc (lambda (k) ...))` | `source/Continuations.cs`, `lib/continuations.ss` | `call/cc`, `call/cc-full`, `Nested call/cc`, `dynamic-wind` |
