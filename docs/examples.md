@@ -293,6 +293,22 @@ Higher-order composition:
 (twice add1 10)         ; => 12
 ```
 
+Dispatch on argument count with `case-lambda`:
+
+```scheme
+(define describe
+  (case-lambda
+    (() "no arguments")
+    ((x) (list 'one x))
+    ((x y) (list 'two (+ x y)))
+    (args (list 'many (length args)))))
+
+(describe)
+(describe 7)
+(describe 3 4)
+(describe 1 2 3)
+```
+
 ### Local bindings and recursion
 
 `let` evaluates its initializers in the outer scope; `let*` makes each binding
@@ -309,6 +325,19 @@ available to the next initializer. Use `letrec` for recursive local procedures.
 (letrec ((fact (lambda (n)
                  (if (= n 0) 1 (* n (fact (- n 1)))))))
   (fact 5))                         ; => 120
+```
+
+Mutually recursive local procedures can call one another:
+
+```scheme
+(letrec ((even-local
+          (lambda (n)
+            (if (= n 0) #t (odd-local (- n 1)))))
+         (odd-local
+          (lambda (n)
+            (if (= n 0) #f (even-local (- n 1))))))
+  (even-local 10))
+; => #t
 ```
 
 ### Partial application
@@ -597,6 +626,17 @@ Mapping and filtering:
 (fold-right cons '() '(1 2 3))
 ```
 
+Build a sequence by unfolding a seed:
+
+```scheme
+(unfold
+  (lambda (n) (> n 5))
+  identity
+  (lambda (n) (+ n 1))
+  1)
+; => (1 2 3 4 5)
+```
+
 Sorting:
 
 ```scheme
@@ -842,6 +882,15 @@ The same values can be bound with `let-values`:
 ; => 73
 ```
 
+`let*-values` evaluates and binds each producer sequentially:
+
+```scheme
+(let*-values (((a b) (values 10 20))
+              ((total) (+ a b)))
+  (list a b total))
+; => (10 20 30)
+```
+
 `receive` provides another way to bind values:
 
 ```scheme
@@ -886,7 +935,6 @@ Integer square roots return quotient and remainder:
       (display "computed")
       (+ 40 2))))
 
-(promise? promise)
 (force promise)
 (force promise)
 ```
@@ -1102,6 +1150,24 @@ exception.
 (countdown)             ; => done
 ```
 
+`call/cc-full` provides a reentrant continuation. Each call to the yielded
+continuation resumes the suspended body:
+
+```scheme
+(define resumed #f)
+
+(call/cc-full
+  (lambda (continue)
+    (set! resumed continue)
+    (continue 'first)
+    (continue 'second)
+    'finished))
+; => first
+
+(resumed #f)            ; => second
+(resumed #f)            ; => finished
+```
+
 ---
 
 ## Random Numbers and Unification
@@ -1264,6 +1330,24 @@ There are also convenience forms for automatic conversion:
 (call+ (new 'System.Text.StringBuilder) 'Append "hi")
 (call-static+ 'System.Math 'Pow 2.0 10.0)
 ```
+
+HTTP helpers can fetch text or JSON directly:
+
+```scheme
+(http-get "https://example.com/")
+(http-get-json "https://api.example.com/status")
+```
+
+Post JSON data and receive parsed JSON in the result:
+
+```scheme
+(http-post-json
+  "https://api.example.com/items"
+  '((name . "Ada")))
+```
+
+Network calls are side-effecting and depend on connectivity, authentication,
+and the remote service's response.
 
 Load a NuGet package at runtime:
 
@@ -1443,6 +1527,8 @@ Set breakpoints at the REPL:
 | Macros | `(define-syntax when ...)` | `source/Macro.cs`, `source/Expressions.cs`, `lib/macros.ss` | `Macros`, `define-syntax / syntax-rules`, `let-syntax / letrec-syntax` |
 | Modules | `(import '(rename math-utils (square sqr)))` | `source/Expressions.cs`, `source/Prim.cs` | `Module system` |
 | Continuations | `(call/cc (lambda (k) ...))` | `source/Continuations.cs`, `lib/continuations.ss` | `call/cc`, `call/cc-full`, `Nested call/cc`, `dynamic-wind` |
+| Multiple values | `(receive (q r) expr body...)` | `lib/values.ss`, `lib/extras.ss` | `let-values / let*-values`, `receive` |
+| Lazy sequences | `(unfold pred f g seed)` | `lib/extras.ss`, `lib/continuations.ss` | `extras / unfold`, `Delay and force`, `call/cc-full` |
 | Hash tables | `(hash-table-update!/default ht 'k f 0)` | `lib/hashtables.ss`, `source/Prim.cs` | `hash tables`, `hash-table-update!/default` |
 | Files and ports | `(directory-list ".")` | `lib/filesystem.ss`, `lib/ports.ss` | `file system`, `read from file`, `call-with-input-file` |
 | .NET interop | `(call-static 'System.Math 'Sqrt 16.0)` | `source/Prim.cs`, reflection utilities | `.NET interop`, `Enhanced .NET interop` |
