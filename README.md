@@ -267,7 +267,8 @@ Then open `http://localhost:8080`.
 Publishing requires [Pandoc](https://pandoc.org/installing.html) and
 [Typst](https://github.com/typst/typst#installation) in `PATH`. By default, it
 generates HTML and PDF copies of the Markdown documentation in each platform's
-publish directory:
+publish directory. PDF pages use reduced margins and show the source Markdown
+filename in the header:
 
 ```powershell
 .\publish.ps1 -SkipContainer

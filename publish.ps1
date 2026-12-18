@@ -22,6 +22,7 @@ $publishCommonArguments = @("/p:NoWarn=IL3000%3BCS1591%3BNU1902")
 $pandocTempId = [guid]::NewGuid().ToString("N")
 $pandocHeaderPath = Join-Path $env:TEMP "lisp-pandoc-dark-header-$pandocTempId.html"
 $pandocLinkFilterPath = Join-Path $env:TEMP "lisp-pandoc-link-filter-$pandocTempId.lua"
+$pandocPdfLayoutPath = Join-Path $env:TEMP "lisp-pandoc-pdf-layout-$pandocTempId.typ"
 
 try {
 	if (-not (Get-Command pandoc -ErrorAction SilentlyContinue)) {
@@ -127,6 +128,15 @@ function Link(el)
 end
 "@ | Set-Content -Path $pandocLinkFilterPath -Encoding UTF8
 
+	if ($GeneratePdf) {
+		@'
+#set page(
+  margin: (x: 0.65in, y: 0.7in),
+  header: text(size: 9pt, sys.inputs.at("documentation-file"))
+)
+'@ | Set-Content -Path $pandocPdfLayoutPath -Encoding UTF8
+	}
+
 	foreach ($targetRid in $publishTargets) {
 		dotnet publish Lisp.csproj -c Release "/p:PublishProfile=$targetRid" $publishCommonArguments
 
@@ -154,7 +164,7 @@ end
 			}
 			if ($GeneratePdf) {
 				$pdfPath = [System.IO.Path]::ChangeExtension($mdFile.FullName, ".pdf")
-				pandoc $mdFile.FullName --from=markdown+gfm_auto_identifiers --standalone --pdf-engine=typst --output $pdfPath
+				pandoc $mdFile.FullName --from=markdown+gfm_auto_identifiers --standalone --pdf-engine=typst --include-before-body=$pandocPdfLayoutPath "--pdf-engine-opt=--input=documentation-file=$($mdFile.Name)" --output $pdfPath
 				if ($LASTEXITCODE -ne 0) {
 					throw "Pandoc failed to generate PDF for '$($mdFile.FullName)' (exit code $LASTEXITCODE)."
 				}
@@ -197,6 +207,10 @@ finally {
 
 	if (Test-Path $pandocLinkFilterPath) {
 		Remove-Item -Path $pandocLinkFilterPath -Force
+	}
+
+	if (Test-Path $pandocPdfLayoutPath) {
+		Remove-Item -Path $pandocPdfLayoutPath -Force
 	}
 
 	Pop-Location
