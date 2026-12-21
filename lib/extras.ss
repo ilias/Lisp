@@ -60,6 +60,7 @@
 ;; Note: differs from foldl where f is called (f acc elem)
 (define (fold f init lst)
   (if (null? lst) init (fold f (f (car lst) init) (cdr lst))))
+(define fold-left fold)
 
 ;; fold-right (SRFI-1): (fold-right f init lst) -- fold right, alias for foldr.
 ;; Example: (fold-right cons '() '(a b c)) ==> (a b c)
