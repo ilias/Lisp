@@ -7,7 +7,7 @@
 <title>Lisp Lab | Interactive Scheme</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./vendor/editor.css">
-<link rel="stylesheet" href="./app.css?v=6">
+<link rel="stylesheet" href="./app.css?v=8">
 </head>
 <body>
   <a class="skip-link" href="#code">Skip to editor</a>
@@ -39,8 +39,10 @@
               </select>
             </label>
             <label class="font-control" for="theme">Theme
-              <select id="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select>
+              <select id="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option><option value="contrast">High contrast</option></select>
             </label>
+            <label class="font-control" for="beginner-mode">Beginner workspace <input id="beginner-mode" type="checkbox"></label>
+            <label class="font-control" for="reduce-motion">Reduce motion <input id="reduce-motion" type="checkbox"></label>
             <label class="font-control" for="draft-recovery">Recover drafts in this tab <input id="draft-recovery" type="checkbox"></label>
             <label class="font-control" for="auto-indent">Auto-indent new lines <input id="auto-indent" type="checkbox" checked></label>
             <p>Drafts stay in this tab's browser storage until cleared or the tab closes. After clearing, the next edit saves again.</p>
@@ -221,6 +223,7 @@
             <details class="console-actions">
               <summary class="button">Output options</summary>
               <div class="console-actions-menu">
+                <label class="console-limit" for="run-history">Jump to run <select id="run-history" aria-label="Jump to a console run"><option value="">Recent runs</option></select></label>
                 <label class="console-limit" for="output-lines">Max lines <input id="output-lines" type="number" min="1" max="9007199254740991" step="1" value="1000"></label>
                 <button class="button" id="console-pinned" type="button" aria-pressed="false">Pinned only</button>
                 <button class="button" id="copy" type="button" disabled>Copy output</button>
@@ -363,6 +366,7 @@
   <dialog id="command-dialog" aria-labelledby="command-title">
     <h2 id="command-title">Commands</h2>
     <div class="dialog-controls"><label for="command-search">Search commands</label><input id="command-search" type="search" autocomplete="off"><button class="button" id="command-close" type="button">Close</button></div>
+    <p id="command-status" class="visually-hidden" role="status"></p>
     <div id="command-results"></div>
   </dialog>
   <dialog id="tab-menu" aria-labelledby="tab-menu-title">
@@ -430,6 +434,6 @@
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>
   </dialog>
-    <script type="module" src="./app.mjs?v=7"></script>
+    <script type="module" src="./app.mjs?v=9"></script>
 </body>
 </html>

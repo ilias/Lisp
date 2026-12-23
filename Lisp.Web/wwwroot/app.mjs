@@ -134,6 +134,7 @@ import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, read
     const copy = document.getElementById("copy");
     const consoleSearch = document.getElementById("console-search");
     const consolePinned = document.getElementById("console-pinned");
+    const runHistory = document.getElementById("run-history");
     const consoleAnnouncement = document.getElementById("console-announcement");
     const consoleFilterEmpty = document.getElementById("console-filter-empty");
     const consoleTruncated = document.getElementById("console-truncated");
@@ -144,6 +145,8 @@ import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, read
     const next = document.getElementById("next");
     const fontSize = document.getElementById("font-size");
     const theme = document.getElementById("theme");
+    const beginnerMode = document.getElementById("beginner-mode");
+    const reduceMotion = document.getElementById("reduce-motion");
     const outputLines = document.getElementById("output-lines");
     const draftRecovery = document.getElementById("draft-recovery");
     const autoIndent = document.getElementById("auto-indent");
@@ -514,8 +517,14 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     }
     document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
     const savedTheme = localStorage.getItem("lisp-theme");
-    theme.value = ["system", "dark", "light"].includes(savedTheme) ? savedTheme : "system";
+    theme.value = ["system", "dark", "light", "contrast"].includes(savedTheme) ? savedTheme : "system";
     document.documentElement.dataset.theme = theme.value;
+    const savedBeginnerMode = localStorage.getItem("lisp-beginner-mode");
+    beginnerMode.checked = savedBeginnerMode === "enabled";
+    document.body.dataset.beginnerMode = String(beginnerMode.checked);
+    const savedReduceMotion = localStorage.getItem("lisp-reduce-motion");
+    reduceMotion.checked = savedReduceMotion === "enabled";
+    document.documentElement.dataset.reduceMotion = String(reduceMotion.checked);
     const savedOutputLines = localStorage.getItem("lisp-output-lines");
     let outputLineLimit = 1000;
     if (savedOutputLines !== null && /^\d+$/.test(savedOutputLines)
@@ -648,6 +657,22 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         localStorage.setItem("lisp-theme", theme.value);
       } catch (error) {
         setStatus(`Could not save theme: ${error.message}`, "error");
+      }
+    });
+    beginnerMode.addEventListener("change", () => {
+      document.body.dataset.beginnerMode = String(beginnerMode.checked);
+      try {
+        localStorage.setItem("lisp-beginner-mode", beginnerMode.checked ? "enabled" : "disabled");
+      } catch (error) {
+        setStatus(`Could not save beginner workspace setting: ${error.message}`, "error");
+      }
+    });
+    reduceMotion.addEventListener("change", () => {
+      document.documentElement.dataset.reduceMotion = String(reduceMotion.checked);
+      try {
+        localStorage.setItem("lisp-reduce-motion", reduceMotion.checked ? "enabled" : "disabled");
+      } catch (error) {
+        setStatus(`Could not save reduced-motion setting: ${error.message}`, "error");
       }
     });
     fontSize.addEventListener("change", () => {
@@ -1444,7 +1469,27 @@ Evaluations run on the server. Use this interface only with code you trust, espe
         }
       }
       if (text.endsWith("\n")) fragment.appendChild(document.createTextNode(" "));
-      highlight.replaceChildren(fragment);
+      const numberedLines = [document.createDocumentFragment()];
+      for (const node of fragment.childNodes) {
+        const parts = node.textContent.split("\n");
+        for (let index = 0; index < parts.length; index++) {
+          if (parts[index]) {
+            const part = node.nodeType === Node.ELEMENT_NODE ? node.cloneNode(false) : document.createTextNode(parts[index]);
+            if (node.nodeType === Node.ELEMENT_NODE) part.textContent = parts[index];
+            numberedLines.at(-1).append(part);
+          }
+          if (index < parts.length - 1) numberedLines.push(document.createDocumentFragment());
+        }
+      }
+      const numberedHighlight = document.createDocumentFragment();
+      numberedLines.forEach((content, index) => {
+        const line = document.createElement("span");
+        line.className = "editor-line";
+        line.dataset.line = String(index + 1);
+        line.append(content);
+        numberedHighlight.append(line);
+      });
+      highlight.replaceChildren(numberedHighlight);
       const secondaryFragment = document.createDocumentFragment();
       const secondaryIssues = displayedProblems.filter(issue => issue.editor === secondaryCode);
       const secondaryBoundaries = [0, secondaryCode.value.length];
@@ -1641,12 +1686,25 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       consoleFilterEmpty.hidden = (!query && !pinnedOnly) || visibleEntries > 0;
     }
 
+    function refreshRunHistory() {
+      const selected = runHistory.value;
+      const runs = Array.from(log.querySelectorAll(":scope > .console-run")).reverse();
+      runHistory.replaceChildren(new Option("Recent runs", ""));
+      for (const run of runs) {
+        const option = new Option(run.querySelector("summary")?.dataset.baseLabel ?? `Run ${run.dataset.runNumber}`,
+          run.dataset.runNumber);
+        runHistory.append(option);
+      }
+      if (runs.some(run => run.dataset.runNumber === selected)) runHistory.value = selected;
+    }
+
     function trimConsole() {
       while (log.children.length > 50) {
         const oldest = Array.from(log.children).find(item => item.dataset.pinned !== "true");
         if (!oldest) break;
         oldest.remove();
       }
+      refreshRunHistory();
     }
 
     function beginConsoleRun(expression, rerun = null) {
@@ -1655,7 +1713,9 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       run.open = true;
       const summary = document.createElement("summary");
       const shortExpression = expression.replace(/\s+/g, " ").slice(0, 100);
-      summary.dataset.baseLabel = `Run ${++consoleRunNumber}: ${shortExpression}`;
+      const runNumber = ++consoleRunNumber;
+      run.dataset.runNumber = String(runNumber);
+      summary.dataset.baseLabel = `Run ${runNumber}: ${shortExpression}`;
       summary.textContent = summary.dataset.baseLabel;
       const time = document.createElement("time");
       const started = new Date();
@@ -3413,6 +3473,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     clear.addEventListener("click", () => {
       if (busy) return;
       log.replaceChildren();
+      refreshRunHistory();
       renderConsoleLimit();
       syncConsoleControls();
       showSessionNotice("Output cleared; session definitions are unchanged.");
@@ -3428,6 +3489,19 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
     });
     consoleSearch.addEventListener("input", updateConsoleFilter);
+    runHistory.addEventListener("change", () => {
+      if (!runHistory.value) return;
+      const run = Array.from(log.querySelectorAll(":scope > .console-run"))
+        .find(item => item.dataset.runNumber === runHistory.value);
+      if (!run) return;
+      consoleSearch.value = "";
+      if (consolePinned.getAttribute("aria-pressed") === "true")
+        consolePinned.setAttribute("aria-pressed", "false");
+      updateConsoleFilter();
+      run.open = true;
+      run.scrollIntoView({ block: "nearest" });
+      runHistory.value = "";
+    });
     consolePinned.addEventListener("click", () => {
       consolePinned.setAttribute("aria-pressed", String(consolePinned.getAttribute("aria-pressed") !== "true"));
       updateConsoleFilter();
@@ -3556,28 +3630,60 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     const commandDialog = document.getElementById("command-dialog");
     const commandSearch = document.getElementById("command-search");
     const commandResults = document.getElementById("command-results");
+    const commandStatus = document.getElementById("command-status");
     const shortcutsDialog = document.getElementById("shortcuts-dialog");
     const shortcutSettings = document.getElementById("shortcut-settings");
     const shortcutStatus = document.getElementById("shortcut-status");
     const commands = [
-      { id: "palette", label: "Open command palette", defaultKey: "mod+shift+p", run: openCommands },
-      { id: "library", label: "Open library browser", defaultKey: "", run: openLibrary },
-      { id: "run", label: "Run selection or expression", defaultKey: "mod+enter", editorOnly: true, run: () => {
+      { id: "palette", label: "Open command palette", category: "Workspace", defaultKey: "mod+shift+p", run: openCommands },
+      { id: "library", label: "Open library browser", category: "Learning", defaultKey: "", run: openLibrary },
+      { id: "examples", label: "Show examples and tutorial", category: "Learning", defaultKey: "", run: () => {
+        if (toggleSidebar.getAttribute("aria-expanded") !== "true") toggleSidebar.click();
+      } },
+      { id: "docs", label: "Open help and docs", category: "Learning", defaultKey: "", run: () => document.getElementById("open-docs").click() },
+      { id: "run", label: "Run selection or expression", category: "Evaluation", defaultKey: "mod+enter", editorOnly: true, run: () => {
         const editor = activeEditor;
         const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
         submitExpression(selected || editor.value, selected ? editor.selectionStart : 0, editor);
       } },
-      { id: "format", label: "Format code", defaultKey: "", run: () => document.getElementById("format-structure").click() },
-      { id: "history", label: "Search history", defaultKey: "", run: () => document.getElementById("history-search-open").click() },
-      { id: "clear", label: "Clear console output", defaultKey: "", run: () => clear.click() },
-      { id: "new-tab", label: "New editor tab", defaultKey: "", run: () => newBuffer.click() },
-      { id: "close-tab", label: "Close editor tab", defaultKey: "", run: () => closeBuffer.click() },
-      { id: "next-problem", label: "Next problem", defaultKey: "mod+g", editorOnly: true, run: nextProblem },
-      { id: "theme", label: "Toggle light / dark theme", defaultKey: "", run: () => {
+      { id: "format", label: "Format code", category: "Editing", defaultKey: "", run: () => document.getElementById("format-structure").click() },
+      { id: "history", label: "Search expression history", category: "Editing", defaultKey: "", run: () => document.getElementById("history-search-open").click() },
+      { id: "clear", label: "Clear console output", category: "Evaluation", defaultKey: "", run: () => clear.click() },
+      { id: "reset-session", label: "Reset interpreter session", category: "Evaluation", defaultKey: "", run: () => reset.click() },
+      { id: "new-tab", label: "New editor tab", category: "Workspace", defaultKey: "", run: () => newBuffer.click() },
+      { id: "close-tab", label: "Close editor tab", category: "Workspace", defaultKey: "", run: () => closeBuffer.click() },
+      { id: "next-problem", label: "Next problem", category: "Editing", defaultKey: "mod+g", editorOnly: true, run: nextProblem },
+      { id: "theme", label: "Toggle light / dark theme", category: "Appearance", defaultKey: "", run: () => {
         theme.value = theme.value === "light" ? "dark" : "light";
         theme.dispatchEvent(new Event("change"));
       } },
+      { id: "beginner-mode", label: "Toggle beginner workspace", category: "Appearance", defaultKey: "", run: () => {
+        beginnerMode.checked = !beginnerMode.checked;
+        beginnerMode.dispatchEvent(new Event("change"));
+      } },
     ];
+    function readPaletteIds(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+        if (!Array.isArray(value) || value.some(id => typeof id !== "string" || !commands.some(command => command.id === id)))
+          throw new Error("Invalid saved command palette preferences");
+        return value;
+      } catch (error) {
+        setStatus(`Could not restore command palette preferences: ${error.message}`, "error");
+        return [];
+      }
+    }
+    let favoriteCommands = new Set(readPaletteIds("lisp-command-favorites"));
+    let recentCommands = readPaletteIds("lisp-command-recents").slice(0, 5);
+    function savePaletteIds(key, ids) {
+      try {
+        localStorage.setItem(key, JSON.stringify(ids));
+        return true;
+      } catch (error) {
+        setStatus(`Could not save command palette preferences: ${error.message}`, "error");
+        return false;
+      }
+    }
     const defaultShortcuts = Object.fromEntries(commands.map(command => [command.id, command.defaultKey]));
     let shortcuts = { ...defaultShortcuts };
     try {
@@ -3680,23 +3786,68 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     function renderCommands() {
       const query = commandSearch.value.trim().toLowerCase();
       commandResults.replaceChildren();
-      for (const command of commands.filter(item => {
+      const matches = commands.filter(item => {
+        const searchable = `${item.label} ${item.category}`.toLowerCase();
         let index = 0;
-        for (const character of item.label.toLowerCase()) if (character === query[index]) index++;
+        for (const character of searchable) if (character === query[index]) index++;
         return index === query.length;
-      })) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "button";
-        const binding = formatShortcut(shortcuts[command.id]);
-        button.textContent = `${command.label}${shortcuts[command.id] ? ` — ${binding}` : ""}`;
-        button.addEventListener("click", () => {
-          commandDialog.close();
-          if (command.id !== "palette") command.run();
-        });
-        commandResults.append(button);
+      });
+      const included = new Set();
+      const addGroup = (label, items) => {
+        const available = items.filter(item => !included.has(item.id));
+        if (!available.length) return;
+        const heading = document.createElement("h3");
+        heading.textContent = label;
+        commandResults.append(heading);
+        const group = document.createElement("div");
+        group.className = "command-group";
+        for (const command of available) {
+          included.add(command.id);
+          const row = document.createElement("div");
+          row.className = "command-row";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "button command-run";
+          const binding = formatShortcut(shortcuts[command.id]);
+          button.textContent = `${command.label}${shortcuts[command.id] ? ` — ${binding}` : ""}`;
+          button.addEventListener("click", () => {
+            recentCommands = [command.id, ...recentCommands.filter(id => id !== command.id)].slice(0, 5);
+            savePaletteIds("lisp-command-recents", recentCommands);
+            commandDialog.close();
+            if (command.id !== "palette") command.run();
+          });
+          const favorite = document.createElement("button");
+          favorite.type = "button";
+          favorite.className = "button command-favorite";
+          favorite.textContent = favoriteCommands.has(command.id) ? "★" : "☆";
+          favorite.setAttribute("aria-label", `${favoriteCommands.has(command.id) ? "Remove" : "Add"} ${command.label} ${favoriteCommands.has(command.id) ? "from" : "to"} favorites`);
+          favorite.setAttribute("aria-pressed", String(favoriteCommands.has(command.id)));
+          favorite.addEventListener("click", () => {
+            const wasFavorite = favoriteCommands.has(command.id);
+            if (wasFavorite) favoriteCommands.delete(command.id);
+            else favoriteCommands.add(command.id);
+            if (!savePaletteIds("lisp-command-favorites", Array.from(favoriteCommands))) {
+              if (wasFavorite) favoriteCommands.add(command.id);
+              else favoriteCommands.delete(command.id);
+            }
+            renderCommands();
+            commandResults.querySelector(".command-favorite")?.focus();
+          });
+          row.append(button, favorite);
+          group.append(row);
+        }
+        commandResults.append(group);
+      };
+      addGroup("Favorites", matches.filter(command => favoriteCommands.has(command.id)));
+      addGroup("Recent", recentCommands.map(id => matches.find(command => command.id === id)).filter(Boolean));
+      for (const category of [...new Set(commands.map(command => command.category))].sort())
+        addGroup(category, matches.filter(command => command.category === category));
+      if (!commandResults.hasChildNodes()) {
+        const empty = document.createElement("p");
+        empty.textContent = "No matching commands.";
+        commandResults.append(empty);
       }
-      if (!commandResults.hasChildNodes()) commandResults.textContent = "No matching commands.";
+      commandStatus.textContent = `${included.size} command${included.size === 1 ? "" : "s"} available.`;
     }
     function openCommands() {
       if (commandDialog.open) return;
@@ -3711,7 +3862,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     commandSearch.addEventListener("keydown", event => {
       if (event.key === "Enter") {
         event.preventDefault();
-        commandResults.querySelector("button")?.click();
+        commandResults.querySelector(".command-run")?.click();
       }
     });
     document.getElementById("shortcuts-open").addEventListener("click", () => {

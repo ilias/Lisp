@@ -23,6 +23,7 @@ The primary and secondary editors and editor tabs share the same session. Browse
 - **Split editor** opens a second editor; **Run second expression or selection** evaluates its contents or selection.
 - Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
 - **Editor tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view. **File** groups file actions, while **Analysis & debug** contains comparison, profiling, and session stats.
+- The primary editor shows line numbers beside its syntax-highlighted text. Buffer tabs mark unsaved changes with a dot and expose the state to assistive technology.
 - **Find / replace** searches or replaces text in the active editor.
 - **Open in editor** opens a browser-selected file as a buffer. **Load file** evaluates a browser-selected Scheme file. These actions read the file selected in the browser; they do not let you enter an arbitrary path on the server.
 - **Save editor** downloads the last-focused buffer. A dot on a tab indicates changes since it was opened or downloaded.
@@ -44,7 +45,7 @@ Evaluation errors from an unchanged editor appear beside the code with the repor
 
 Use the console search field to filter output. **Max lines** limits the displayed text across retained entries, favoring newer output; increase the limit to reveal more. Copy and export use the displayed text, including a truncation notice when present. You can copy or rerun an individual evaluation; rerunning asks for confirmation because it can repeat side effects.
 
-The console header shows whether an evaluation is ready, running, paused, or stopped, or whether the workspace is busy with another operation. Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
+The console header shows whether an evaluation is ready, running, paused, or stopped, or whether the workspace is busy with another operation. Runs show their local start time and can be pinned (up to 10) to prevent automatic removal as newer runs arrive. **Pinned only** filters the console to pinned runs. Pins last until the console is cleared or the page is reloaded; the line limit can still hide older pinned output. Use **Output options → Jump to run** to open and navigate to a retained run. Each result can be copied or exported as displayed, and long results can be expanded or collapsed.
 
 Depending on the result, the console can display lists as trees or tables, export list data as JSON, or export rectangular string tables as CSV. JSON export rejects values it cannot represent without loss, such as symbols and non-terminating rationals.
 
@@ -70,7 +71,9 @@ Paused evaluations are cancelled after five minutes. Cancellation is cooperative
 
 On wide screens, the editor and console sit side by side; narrower screens stack them automatically. Drag the divider, or focus it and use the arrow keys, to resize the panels. **Focus** expands either panel. **Stack panels** switches between side-by-side and stacked layouts.
 
-The top bar offers **Examples & tutorial**; **Explore** opens help and docs, the library browser, and commands. **Settings** controls text size, theme, auto-indent, and optional draft recovery. Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable command palette.
+The top bar offers **Examples & tutorial**; **Explore** opens help and docs, the library browser, and commands. **Settings** controls text size, theme, beginner workspace, reduced motion, auto-indent, and optional draft recovery. Beginner workspace hides the File, Editor tools, and Analysis & debug groups; turn it off in Settings to restore them. The high-contrast theme uses a dark, high-contrast palette. Reduced motion also honors the browser's system preference.
+
+Draft recovery is opt-in and stores editor drafts in this browser tab's session storage; clearing drafts removes the saved copy, and closing the tab clears it. Duplicated browser tabs may inherit a copy. **Keyboard shortcuts** records shortcuts for command-palette actions; some browser or operating-system shortcuts cannot be intercepted. **Commands** opens a searchable, categorized command palette. Use the star beside a command to favorite it; favorites and the five most recently used commands are saved in this browser.
 
 The header reports evaluation, session, and server connection state. If the server becomes unavailable, a retry banner appears without clearing editor tabs or unsaved drafts. When the server returns, the UI checks the session: active evaluations resume or recover, and an expired server session is replaced with a fresh session.
 
