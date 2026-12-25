@@ -4,6 +4,20 @@ import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, read
     import { postJson as post, createSessionEnsurer } from "./session-api.mjs?v=3";
     import { showConfirm, showPrompt, showToast } from "./ui.mjs";
     import { createConnectionMonitor } from "./connection.mjs";
+    import { createPrimaryEditor } from "./primary-editor.mjs";
+
+    let code;
+    try {
+      await import("./vendor/editor.js?v=2");
+      if (!window.CodeMirror) throw new Error("Editor component did not load");
+      code = createPrimaryEditor(document.getElementById("code"), window.CodeMirror);
+      code.input.id = "editor-input";
+    } catch (error) {
+      const status = document.getElementById("status");
+      status.textContent = `Cannot load the primary editor: ${error.message}`;
+      status.dataset.state = "error";
+      throw error;
+    }
 
     let sessionId = localStorage.getItem("lisp-session-id") || null;
     let busy = false;
@@ -13,7 +27,6 @@ import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, read
     let draft = "";
     const log = document.getElementById("log");
     const form = document.getElementById("form");
-    const code = document.getElementById("code");
     const secondaryCode = document.getElementById("secondary-code");
     const secondaryHighlight = document.getElementById("secondary-highlight");
     const splitEditor = document.getElementById("split-editor");
@@ -112,7 +125,6 @@ import { analyzeScheme, bracketAtCaret, evaluationErrorRange, invocationAt, read
     const loadFileButton = document.getElementById("load-file-button");
     const importDataButton = document.getElementById("import-data-button");
     const importDataFile = document.getElementById("import-data-file");
-    const highlight = document.getElementById("highlight");
     const parenStatus = document.getElementById("paren-status");
     const cursorPosition = document.getElementById("cursor-position");
     const errorLocationStatus = document.getElementById("error-location-status");
@@ -677,7 +689,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
     fontSize.addEventListener("change", () => {
       document.documentElement.style.setProperty("--ui-scale", `${fontSize.value}%`);
-      requestAnimationFrame(updateDivider);
+      requestAnimationFrame(() => { code.cm.refresh(); positionEditorPlaceholder(); updateDivider(); });
       try {
         localStorage.setItem("lisp-font-size", fontSize.value);
       } catch (error) {
@@ -1248,11 +1260,6 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     });
     document.getElementById("canvas-editor-close").addEventListener("click", () => canvasEditorDialog.close());
 
-    function syncEditorScroll() {
-      highlight.scrollTop = code.scrollTop;
-      highlight.scrollLeft = code.scrollLeft;
-    }
-
     function updateCursorPosition() {
       const before = code.value.slice(0, code.selectionStart);
       const lines = before.split(/\r\n|\r|\n/);
@@ -1348,8 +1355,30 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       return { line: lines.length - 1, character: currentLine.endsWith("\r") ? currentLine.length - 1 : currentLine.length };
     }
 
+    function positionEditorPlaceholder() {
+      if (code.value) return;
+      const position = code.cm.charCoords({ line: 0, ch: 0 }, "window");
+      document.querySelector("#code-wrap .editor-placeholder").style.left =
+        `${position.left - codeWrap.getBoundingClientRect().left - codeWrap.clientLeft}px`;
+    }
+
+    function updateSyntaxMarks() {
+      const viewport = code.cm.getViewport();
+      const from = code.cm.indexFromPos({ line: viewport.from, ch: 0 });
+      const to = code.cm.indexFromPos({ line: viewport.to, ch: 0 });
+      const syntaxMarks = editorAnalysis.tokens.filter(token => token.type && token.start < to && token.end > from)
+        .map(token => ({ start: token.start, end: token.end, className: `syntax-${token.type}` }));
+      for (const position of indentPositions) {
+        if (position >= from && position < to)
+          syntaxMarks.push({ start: position, end: position + 1, className: "indent-guide" });
+      }
+      code.setMarks("syntax", syntaxMarks);
+    }
+
     function updateEditor() {
       const text = code.value;
+      codeWrap.dataset.empty = String(!text);
+      if (!text) positionEditorPlaceholder();
       if (inlineErrorContext && (inlineErrorContext.bufferId !== currentBuffer.id
         || inlineErrorContext.editor.value !== inlineErrorContext.snapshot)) {
         inlineErrorContext = null;
@@ -1359,10 +1388,12 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       if (text !== analyzedText) {
         editorAnalysis = analyzeScheme(text);
         analyzedText = text;
+        code.setAnalysis(text, editorAnalysis);
         indentPositions = new Set();
         for (const match of text.matchAll(/^ +/gm)) {
           for (let index = 0; index < match[0].length; index += 2) indentPositions.add(match.index + index);
         }
+        updateSyntaxMarks();
       }
       const selected = code.selectionStart !== code.selectionEnd;
       const bracket = bracketAtCaret(editorAnalysis, code.selectionStart, selected);
@@ -1423,73 +1454,16 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       }
       document.getElementById("next-problem").disabled = displayedProblems.length === 0;
       const primaryIssues = displayedProblems.filter(issue => issue.editor === code && !issue.evaluation);
-      const fragment = document.createDocumentFragment();
-      for (const token of editorAnalysis.tokens) {
-        const content = text.slice(token.start, token.end);
-        const boundaries = [token.start, token.end];
-        for (const position of [bracket?.position, bracket?.match]) {
-          if (position !== null && position !== undefined && position >= token.start && position < token.end) {
-            boundaries.push(position, position + 1);
-          }
-        }
-        if (editorErrorRange) {
-          for (const position of [editorErrorRange.start, editorErrorRange.end]) {
-            if (position > token.start && position < token.end) boundaries.push(position);
-          }
-        }
-        for (const issue of primaryIssues) {
-          for (const position of [issue.start, issue.end]) {
-            if (position > token.start && position < token.end) boundaries.push(position);
-          }
-        }
-        boundaries.sort((left, right) => left - right);
-        for (let index = 0; index < boundaries.length - 1; index++) {
-          const start = boundaries[index];
-          const end = boundaries[index + 1];
-          if (start === end) continue;
-          const classes = [];
-          if (token.type) classes.push(`syntax-${token.type}`);
-          const issuesAtRange = primaryIssues.filter(issue => start < issue.end && end > issue.start);
-          if (issuesAtRange.length)
-            classes.push(issuesAtRange.some(issue => issue.severity !== 2) ? "bracket-problem" : "warning-problem");
-          if (indentPositions.has(start) && text[start] === " ") classes.push("indent-guide");
-          if (bracket && (start === bracket.position || start === bracket.match)) {
-            classes.push(bracket.match === null ? "bracket-unmatched" : "bracket-match");
-          }
-
-          if (editorErrorRange && start < editorErrorRange.end && end > editorErrorRange.start) classes.push("error-location");
-          if (classes.length) {
-            const span = document.createElement("span");
-            span.className = classes.join(" ");
-            span.textContent = text.slice(start, end);
-            fragment.appendChild(span);
-          } else {
-            fragment.appendChild(document.createTextNode(text.slice(start, end)));
-          }
-        }
+      const marks = [];
+      for (const issue of primaryIssues)
+        marks.push({ ...issue, className: issue.severity === 2 ? "warning-problem" : "bracket-problem" });
+      if (editorErrorRange) marks.push({ ...editorErrorRange, className: "error-location" });
+      if (bracket) {
+        const className = bracket.match === null ? "bracket-unmatched" : "bracket-match";
+        marks.push({ start: bracket.position, end: bracket.position + 1, className });
+        if (bracket.match !== null) marks.push({ start: bracket.match, end: bracket.match + 1, className });
       }
-      if (text.endsWith("\n")) fragment.appendChild(document.createTextNode(" "));
-      const numberedLines = [document.createDocumentFragment()];
-      for (const node of fragment.childNodes) {
-        const parts = node.textContent.split("\n");
-        for (let index = 0; index < parts.length; index++) {
-          if (parts[index]) {
-            const part = node.nodeType === Node.ELEMENT_NODE ? node.cloneNode(false) : document.createTextNode(parts[index]);
-            if (node.nodeType === Node.ELEMENT_NODE) part.textContent = parts[index];
-            numberedLines.at(-1).append(part);
-          }
-          if (index < parts.length - 1) numberedLines.push(document.createDocumentFragment());
-        }
-      }
-      const numberedHighlight = document.createDocumentFragment();
-      numberedLines.forEach((content, index) => {
-        const line = document.createElement("span");
-        line.className = "editor-line";
-        line.dataset.line = String(index + 1);
-        line.append(content);
-        numberedHighlight.append(line);
-      });
-      highlight.replaceChildren(numberedHighlight);
+      code.setMarks("diagnostics", marks);
       const secondaryFragment = document.createDocumentFragment();
       const secondaryIssues = displayedProblems.filter(issue => issue.editor === secondaryCode);
       const secondaryBoundaries = [0, secondaryCode.value.length];
@@ -1521,7 +1495,6 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       runHint.textContent = text.slice(code.selectionStart, code.selectionEnd).trim()
         ? "Run expression evaluates the entire editor; Run selection evaluates only the highlighted code."
         : "Run expression evaluates the entire editor. Select code to enable Run selection.";
-      syncEditorScroll();
     }
 
     function goToProblem(issue) {
@@ -1540,12 +1513,6 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       goToProblem(displayedProblems[current >= 0 ? current : firstOther >= 0 ? firstOther : 0]);
     }
     document.getElementById("next-problem").addEventListener("click", nextProblem);
-
-    function resizeHighlight() {
-      const style = getComputedStyle(code);
-      highlight.style.width = `${code.clientWidth + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)}px`;
-      syncEditorScroll();
-    }
 
     function updateHistoryControls() {
       previous.disabled = historyIndex === 0;
@@ -2984,6 +2951,18 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       editorChanged(activeEditor);
     });
     document.getElementById("toggle-comment").addEventListener("click", () => commentSelection(activeEditor));
+    document.getElementById("fold-code").addEventListener("click", () => {
+      if (activeEditor !== code) {
+        setStatus("Folding is available in the primary editor", "error");
+        return;
+      }
+      const previous = code.cm.getAllMarks().filter(mark => mark.__isFold);
+      code.cm.foldCode(code.cm.getCursor(), { scanUp: true });
+      const current = code.cm.getAllMarks().filter(mark => mark.__isFold);
+      if (previous.length === current.length && previous.every(mark => current.includes(mark)))
+        setStatus("No multiline form to fold at the cursor");
+      code.focus();
+    });
     document.getElementById("undo-code").addEventListener("click", () => restoreEditor(activeEditor, "undo"));
     document.getElementById("redo-code").addEventListener("click", () => restoreEditor(activeEditor, "redo"));
     document.getElementById("format-code").addEventListener("click", () => {
@@ -3043,7 +3022,7 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       modalEditorOpen.disabled = true;
       try {
         if (!modalEditor) {
-          await import("./vendor/editor.js");
+          await import("./vendor/editor.js?v=2");
           modalEditor = window.CodeMirror.fromTextArea(document.getElementById("modal-editor-text"), {
             mode: "scheme",
             lineNumbers: true,
@@ -3137,6 +3116,11 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       completionContext = null;
     }
     function positionSuggestions(editor, caret) {
+      if (editor === code) {
+        const bounds = code.cm.cursorCoords(code.cm.posFromIndex(caret), "window");
+        placeSuggestions(bounds.left, bounds.bottom, bounds.top);
+        return;
+      }
       const bounds = editor.getBoundingClientRect();
       const style = getComputedStyle(editor);
       const mirror = document.createElement("div");
@@ -3158,10 +3142,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       const x = markerBounds.left - editor.scrollLeft;
       const y = markerBounds.bottom - editor.scrollTop;
       mirror.remove();
+      placeSuggestions(x, y, markerBounds.top - editor.scrollTop);
+    }
+    function placeSuggestions(x, y, above) {
       const menuHeight = completion.offsetHeight + completionDoc.offsetHeight + completionDetail.offsetHeight;
       const left = Math.max(4, Math.min(x, innerWidth - Math.max(completion.offsetWidth, completionDoc.offsetWidth, completionDetail.offsetWidth) - 4));
       completion.style.left = `${left}px`;
-      const top = y + menuHeight <= innerHeight ? y : markerBounds.top - editor.scrollTop - menuHeight;
+      const top = y + menuHeight <= innerHeight ? y : above - menuHeight;
       const boundedTop = Math.max(4, Math.min(top, innerHeight - menuHeight - 4));
       completion.style.top = `${boundedTop}px`;
       completionDoc.style.left = `${left}px`;
@@ -3300,7 +3287,8 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       });
       editor.addEventListener("blur", () => {
         setTimeout(() => {
-          if (document.activeElement !== completion && document.activeElement !== completionDoc && document.activeElement !== editor) hideSuggestions();
+          const focused = editor === code ? code.hasFocus() : document.activeElement === editor;
+          if (document.activeElement !== completion && document.activeElement !== completionDoc && !focused) hideSuggestions();
         }, 0);
       });
     }
@@ -3616,17 +3604,19 @@ Evaluations run on the server. Use this interface only with code you trust, espe
       secondaryError = null;
       updateEditor();
     });
-    code.addEventListener("scroll", syncEditorScroll);
     secondaryCode.addEventListener("scroll", () => {
       secondaryHighlight.scrollTop = secondaryCode.scrollTop;
       secondaryHighlight.scrollLeft = secondaryCode.scrollLeft;
     });
-    document.addEventListener("selectionchange", () => {
-      if (document.activeElement === code) updateEditor();
+    function selectionChanged() {
+      if (code.hasFocus()) updateEditor();
       if (completionContext && (completionContext.editor.selectionStart !== completionContext.end
         || completionContext.editor.selectionEnd !== completionContext.end)) hideSuggestions();
-    });
-    new ResizeObserver(resizeHighlight).observe(code);
+    }
+    document.addEventListener("selectionchange", selectionChanged);
+    code.cm.on("cursorActivity", selectionChanged);
+    code.cm.on("viewportChange", updateSyntaxMarks);
+    new ResizeObserver(() => { code.cm.refresh(); positionEditorPlaceholder(); }).observe(code.element);
     const commandDialog = document.getElementById("command-dialog");
     const commandSearch = document.getElementById("command-search");
     const commandResults = document.getElementById("command-results");
@@ -3884,15 +3874,13 @@ Evaluations run on the server. Use this interface only with code you trust, espe
     document.addEventListener("keydown", event => {
       if (event.isComposing || document.querySelector("dialog[open]")) return;
       const command = commands.find(item => shortcutMatches(shortcuts[item.id], event));
-      if (!command || (command.editorOnly && ![code, secondaryCode].includes(event.target))) return;
+      if (!command || (command.editorOnly && ![code.input, secondaryCode].includes(event.target))) return;
       event.preventDefault();
       event.stopPropagation();
       command.run();
     }, true);
     renderBuffers();
     updateEditor();
-    resizeHighlight();
-    codeWrap.classList.add("highlighting");
     document.getElementById("secondary-wrap").classList.add("highlighting");
     updateSessionLabel();
     updateHistoryControls();

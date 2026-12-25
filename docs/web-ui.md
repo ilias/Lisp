@@ -23,7 +23,7 @@ The primary and secondary editors and editor tabs share the same session. Browse
 - **Split editor** opens a second editor; **Run second expression or selection** evaluates its contents or selection.
 - Use **+** to add a buffer and **Tab actions** to rename, duplicate, move, or close it. Drag tabs to reorder them. A tab's context menu also offers buffer actions.
 - **Editor tools** contains templates, suggestions, comment toggling, code indentation and formatting, history search, identifier rename, undo/redo, and a Vim/Emacs editing view. **File** groups file actions, while **Analysis & debug** contains comparison, profiling, and session stats.
-- The primary editor shows line numbers beside its syntax-highlighted text. Buffer tabs mark unsaved changes with a dot and expose the state to assistive technology.
+- The primary editor uses CodeMirror for line numbers, wrapping, and syntax-highlighted text. Fold a multiline form with its gutter arrow or **Editor tools → Fold / unfold at cursor**. Buffer tabs mark unsaved changes with a dot and expose the state to assistive technology.
 - **Find / replace** searches or replaces text in the active editor.
 - **Open in editor** opens a browser-selected file as a buffer. **Load file** evaluates a browser-selected Scheme file. These actions read the file selected in the browser; they do not let you enter an arbitrary path on the server.
 - **Save editor** downloads the last-focused buffer. A dot on a tab indicates changes since it was opened or downloaded.

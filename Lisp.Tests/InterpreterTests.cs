@@ -446,6 +446,26 @@ public sealed class InterpreterTests
     }
 
     [Theory]
+    [InlineData("(if #f 1 2)", "2")]
+    [InlineData("(let ((x 2)) ((lambda (y) (+ x y)) 3))", "5")]
+    [InlineData("(let loop ((n 10000)) (if (= n 0) n (loop (- n 1))))", "0")]
+    [InlineData("(define-syntax compat-list (syntax-rules () ((_ x ...) (list x ...)))) (compat-list 1 2 3)", "(1 2 3)")]
+    [InlineData("(+ 2147483647 1)", "2147483648")]
+    [InlineData("(/ 1 3)", "1/3")]
+    [InlineData("(cons 1 2)", "(1 . 2)")]
+    [InlineData("(vector-ref (vector 1 2) 1)", "2")]
+    [InlineData("(string-append \"a\" \"b\")", "\"ab\"")]
+    [InlineData("(call/cc (lambda (k) (+ 1 (k 42))))", "42")]
+    [InlineData("(guard (e (else 'caught)) (raise 'problem))", "caught")]
+    [InlineData("(with-exception-handler (lambda (e) 99) (lambda () (+ 1 (raise-continuable 'x))))", "100")]
+    [InlineData("(define ht (make-hash-table)) (hash-table-set! ht 'x 42) (hash-table-ref ht 'x)", "42")]
+    [InlineData("(define-library (compat sample) (export value) (begin (define value 42))) (import '(only (compat sample) value)) value", "42")]
+    public void CompatibilityExamplesMatchDocumentedResults(string expression, string expected)
+    {
+        Assert.Equal(expected, Util.Dump(CreateHost().Eval(expression)));
+    }
+
+    [Theory]
     [InlineData("{ 1 + 2 * 3 }", 7)]
     [InlineData("{1 + (2 * 3)}", 7)]
     [InlineData("{(1 + 2) * 3}", 9)]

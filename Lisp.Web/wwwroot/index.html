@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#10120f">
 <title>Lisp Lab | Interactive Scheme</title>
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./vendor/editor.css">
-<link rel="stylesheet" href="./app.css?v=8">
+<link rel="stylesheet" href="./vendor/editor.css?v=2">
+<link rel="stylesheet" href="./app.css?v=10">
 </head>
 <body>
-  <a class="skip-link" href="#code">Skip to editor</a>
+  <a class="skip-link" href="#editor-input">Skip to editor</a>
   <a class="skip-link" href="#console-panel">Skip to console</a>
   <header>
     <div class="header-inner">
@@ -102,7 +102,7 @@
         </div>
       </section>
       <form class="panel" id="form">
-        <div class="panel-header"><div class="panel-title"><h3><label for="code">Expression</label></h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
+        <div class="panel-header"><div class="panel-title"><h3>Expression</h3><span>Scheme</span></div><div class="panel-actions"><button class="button" id="toggle-split" type="button" aria-expanded="false" aria-controls="split-editor">Split editor</button><button class="button focus-toggle" id="focus-editor" type="button" aria-pressed="false" aria-label="Focus editor" title="Focus editor">Focus</button></div></div>
         <div class="editor-wrap">
           <div class="buffer-bar">
             <div id="buffer-tabs" role="tablist" aria-label="Editor tabs"></div>
@@ -120,7 +120,7 @@
           </div>
           <div id="buffer-panel" role="tabpanel">
           <div class="editor-panes">
-            <div class="code-wrap" id="code-wrap"><pre id="highlight" aria-hidden="true"></pre><textarea id="code" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion"></textarea></div>
+            <div class="code-wrap" id="code-wrap"><textarea id="code" aria-label="Expression" autocomplete="off" spellcheck="false" rows="5" placeholder="(+ 1 2 3)" aria-describedby="editor-hint paren-status" aria-autocomplete="list" aria-controls="completion"></textarea><span class="editor-placeholder" aria-hidden="true">(+ 1 2 3)</span></div>
             <div id="split-editor" hidden>
               <label for="secondary-code">Second expression</label>
               <div id="secondary-wrap"><pre id="secondary-highlight" aria-hidden="true"></pre><textarea id="secondary-code" spellcheck="false" rows="5" placeholder="Write another expression" aria-autocomplete="list" aria-controls="completion"></textarea></div>
@@ -190,6 +190,7 @@
                 </optgroup>
               </select>
               <button class="button" id="toggle-comment" type="button">Toggle comment</button>
+              <button class="button" id="fold-code" type="button">Fold / unfold at cursor</button>
               <button class="button" id="complete" type="button">Suggest</button>
               <button class="button" id="inspect-symbol" type="button" title="Inspect the symbol at the caret (F1)">Symbol info</button>
               <button class="button" id="go-to-definition" type="button" title="Go to the definition of the symbol at the caret (F12)">Go to definition</button>
@@ -434,6 +435,6 @@
       <button class="button" id="prompt-dialog-cancel" type="button">Cancel</button>
     </div>
   </dialog>
-    <script type="module" src="./app.mjs?v=9"></script>
+    <script type="module" src="./app.mjs?v=10"></script>
 </body>
 </html>

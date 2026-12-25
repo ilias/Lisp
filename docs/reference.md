@@ -507,21 +507,33 @@ pwsh ./scripts/cli-integration.ps1
 
 ## Compatibility Snapshot
 
-This snapshot is a practical guide, not a formal standards conformance statement.
+This is a practical snapshot, **not an R7RS conformance claim**. The examples
+below are executable regression cases in
+[`CompatibilityExamplesMatchDocumentedResults`](../Lisp.Tests/InterpreterTests.cs);
+passing them does not establish support for every requirement in an area.
+The broader [`tests.ss`](../tests.ss) suite exercises additional behavior.
 
-| Area | Status | Notes |
+| Area | Tested example | Expected |
 | --- | --- | --- |
-| Core special forms (`define`, `lambda`, `if`, `cond`, `case`, `let*`, `letrec`, `do`) | Implemented | See Language Reference |
-| Macros (`macro`, `define-syntax`, `syntax-rules`, local syntax forms) | Implemented | Supports dotted-rest patterns |
-| Numbers (exact/inexact, big integers, rationals, complex) | Implemented | Includes radix conversions and division variants |
-| Pairs, lists, vectors, strings, chars | Implemented | Proper dotted-pair behavior |
-| Records and hash tables | Implemented | Includes `define-record-type` and mutable hash operations |
-| Exceptions and handlers | Implemented | `try`, `throw`, `error`, `raise`, handlers and guards |
-| Continuations/control | Implemented | `call/cc-full`, `dynamic-wind`, generators |
-| Module/import system | Implemented | Includes `only`, `except`, `rename`, `prefix` import-sets |
-| REPL tooling and history | Implemented | Command shortcuts and persistent history |
-| .NET interop | Implemented | Reflection-based two-way interop |
-| Full R7RS conformance claim | Not claimed | The interpreter targets a broad practical subset |
+| Conditionals | `(if #f 1 2)` | `2` |
+| Lexical bindings and procedures | `(let ((x 2)) ((lambda (y) (+ x y)) 3))` | `5` |
+| Tail recursion | A named `let` loop of 10,000 calls | `0` |
+| Macros | A top-level `syntax-rules` macro with an ellipsis | `(1 2 3)` |
+| Exact arithmetic | `(+ 2147483647 1)`; `(/ 1 3)` | `2147483648`; `1/3` |
+| Pairs and vectors | `(cons 1 2)`; `(vector-ref (vector 1 2) 1)` | `(1 . 2)`; `2` |
+| Strings | `(string-append "a" "b")` | `"ab"` |
+| Continuations | `(call/cc (lambda (k) (+ 1 (k 42))))` | `42` |
+| Exceptions | `(guard (e (else 'caught)) (raise 'problem))` | `caught` |
+| Continuable exceptions | A returning handler supplies the value of `raise-continuable` | `100` |
+| Hash tables | Set and retrieve a symbol key | `42` |
+| Libraries | Define, export and selectively import a binding | `42` |
+
+Records and other import sets also have regression cases in
+[`tests.ss`](../tests.ss), but are not covered by the focused examples above.
+Infix braces, integer range literals, hash tables and .NET interop are project
+extensions, not R7RS claims.
+Top-level `define-syntax` is supported. A `define-syntax` inside `begin` can
+currently fail with a host exception rather than defining the macro.
 
 For internals and VM coverage details, see [architecture.md](architecture.md).
 
@@ -1096,7 +1108,7 @@ intended to catch arbitrary internal runtime faults.
 (error msg)                     ; raise an error-object with no irritants
 (error msg irritant ...)        ; raise an error-object with irritants
 (raise obj)                     ; raise any Scheme value as an exception
-(raise-continuable obj)         ; same as raise (continuable not supported)
+(raise-continuable obj)         ; resume with the handler's return value
 
 ; Catching exceptions
 (with-exception-handler handler thunk)
